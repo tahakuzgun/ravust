@@ -270,7 +270,7 @@ If sccache is set up in cargo's configuration, `ravust setup` finds it and keeps
 
 ## <img src="assets/icons/road.svg" width="34" align="top" alt=""> Roadmap
 
-What works already, what I'm working on, and what comes after it in the order I want to do it. I don't promise dates.
+What works already, what I'm working on, and what comes after it in the order I want to do it. I don't promise dates. The [roadmap issue](https://github.com/tahakuzgun/ravust/issues/20) links each step and every known fault.
 
 <p align="center">
   <picture>
