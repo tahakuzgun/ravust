@@ -7,6 +7,8 @@
   python .github/scripts/ci.py compare              ripgrep built by cargo and by Ravust: crates compiled, seconds, what the program prints
   python .github/scripts/ci.py merge <folder>       all results in one file, and a summary for the page of the run
   python .github/scripts/ci.py licenses <file>      the licences of all crates that are part of ravust.exe, as they ask for
+  python .github/scripts/ci.py exe                  target/release/ravust.exe as it is given to others, without the paths of this computer
+  python .github/scripts/ci.py paths <ravust.exe>   whether a program holds a path of this computer
 
 `audit`, `random` and `compare` need a program: `--tool <ravust.exe>`, and `compare` takes `--main <ravust.exe>` as well. `--out <file>` keeps the result as JSON.
 The exit code is 1 when something is wrong. Nothing here changes a setting of cargo or touches the store you use every day."""
@@ -258,6 +260,33 @@ def licenses(a):
         h.write('ravust.exe holds code from these packages.\n\n' + '\n'.join(parts))
 
 
+def home(var, name):
+    return os.environ.get(var) or os.path.join(os.path.expanduser('~'), name)
+
+
+def exe(a):
+    """rustc writes the path of a source file into every message about a panic. When two of these fit, it takes the last one."""
+    names = [(os.path.expanduser('~'), 'home'), (home('CARGO_HOME', '.cargo'), 'cargo'), (home('RUSTUP_HOME', '.rustup'), 'rustup'), (REPO, 'ravust')]
+    env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS='\x1f'.join(f'--remap-path-prefix={path}={name}' for path, name in names))
+    if subprocess.run(['cargo', 'build', '--release', '--locked', '--bin', 'ravust'], cwd=REPO, env=env).returncode:
+        sys.exit(1)
+    target = os.environ.get('CARGO_TARGET_DIR') or os.path.join(REPO, 'target')
+    a.file = os.path.join(target, 'release', 'ravust.exe')
+    paths(a)
+
+
+def paths(a):
+    """In any case of the letters, with both kinds of slashes, single and double, and with one or two bytes for a letter."""
+    plain = lambda b: re.sub(rb'[\\/]+', rb'\\', b.replace(b'\0', b'').lower())
+    with open(a.file, 'rb') as h:
+        text = plain(h.read())
+    folders = {os.path.expanduser('~'), home('CARGO_HOME', '.cargo'), home('RUSTUP_HOME', '.rustup'), REPO, *(os.environ[v] for v in ('RUNNER_TEMP', 'TEMP', 'CARGO_TARGET_DIR') if os.environ.get(v))}
+    found = {m.group().decode(errors='replace') for f in folders for m in re.finditer(re.escape(plain(f.encode())) + rb'[ -~]{0,80}', text)}
+    if found:
+        sys.exit('\n'.join([f'{a.file} holds paths of this computer:', *sorted(found)[:40]]))
+    print(f'{a.file} holds no path of this computer. Looked for: ' + ', '.join(sorted(folders)))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     c = p.add_subparsers(dest='what', required=True)
@@ -269,12 +298,14 @@ def main():
         c.choices[n].add_argument('--seed', type=int)
     x = c.add_parser('merge'); x.add_argument('folder'); x.set_defaults(do=merge)
     x = c.add_parser('licenses'); x.add_argument('file'); x.set_defaults(do=licenses)
+    c.add_parser('exe').set_defaults(do=exe)
+    x = c.add_parser('paths'); x.add_argument('file'); x.set_defaults(do=paths)
     for n, x in c.choices.items():
         x.add_argument('--out')
         if n in ('audit', 'random', 'compare'):
             x.add_argument('--tool', required=True)
     a = p.parse_args()
-    if a.what in ('merge', 'licenses'):
+    if a.what in ('merge', 'licenses', 'exe', 'paths'):
         return a.do(a)
     if hasattr(a, 'tool'):
         a.tool = os.path.abspath(a.tool)
