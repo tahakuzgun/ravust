@@ -7,7 +7,7 @@ Everything the [README](../README.md) leaves out: where the files lie, every set
 In PowerShell:
 
 ```
-cargo install --locked --git https://github.com/tahakuzgun/ravust ravust
+cargo install ravust
 ravust setup
 ```
 

@@ -23,7 +23,7 @@ On a build server that only makes releases, don't install Ravust at all.
 Ravust is worth a try there if the server keeps its files from one run to the next. On a server that starts empty every time, every build is a first build, and those don't get faster.
 
 ```powershell
-cargo install --locked --git https://github.com/tahakuzgun/ravust ravust
+cargo install ravust
 ravust setup
 ```
 
