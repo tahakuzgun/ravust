@@ -66,6 +66,12 @@ impl Place {
         all
     }
     pub fn is_working(&self) -> bool { fs::read_dir(self.temp()).unwrap().map(|e| e.unwrap().path()).find(|f| f.file_name().unwrap().to_string_lossy().starts_with("ravust-worker-")).is_some_and(|f| fs::File::options().write(true).open(f).unwrap().try_lock().is_err()) }
+    /// Until the process beside the build has taken up its work. It gets only the time that nobody else wants, so on a full computer the build can be over before it has begun. It holds its file first and
+    /// then takes the mark away.
+    pub fn begun(&self) {
+        let begun = Instant::now();
+        while self.store().join("new").is_file() && !self.is_working() { assert!(begun.elapsed() < Duration::from_secs(60), "it never begins"); std::thread::sleep(Duration::from_millis(20)); }
+    }
     /// Until the process beside the build has ended.
     pub fn rest(&self) {
         let begun = Instant::now();

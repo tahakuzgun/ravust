@@ -16,10 +16,14 @@ fn compressed_after_the_build_and_still_the_same_file() {
     let p = Place::below(&top, "compressed");
     assert_eq!(p.build("first", &[]).0, "from the package");
     // Everything cargo said was read to its end here, so the process beside it does not hold cargo's streams.
+    p.begun();
     assert!(p.is_working(), "it waits for the end of the build and is no part of it");
-    // Nothing in the store is held open while it waits.
+    // Nothing in the store is held open while it waits. It reads a list there when it begins and looks for a build now and then, which takes no time. Two seconds are less than it waits (`QUIET` in `cold/pack.rs`).
     let (store, aside) = (p.store(), p.root.join("aside"));
-    fs::rename(&store, &aside).and_then(|()| fs::rename(&aside, &store)).unwrap();
+    let begun = std::time::Instant::now();
+    let moved = |from: &Path, to: &Path| while let Err(e) = fs::rename(from, to) { assert!(begun.elapsed() < Duration::from_secs(2), "held open: {e}"); std::thread::sleep(Duration::from_millis(10)); };
+    moved(&store, &aside);
+    moved(&aside, &store);
     let mine = p.libraries("first/target").remove(0);
     let look = |f: &Path| { let m = fs::metadata(f).unwrap(); (m.len(), m.modified().unwrap(), m.created().unwrap(), fs::read(f).unwrap()) };
     let before = look(&mine);
