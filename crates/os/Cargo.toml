@@ -1,6 +1,6 @@
 [package]
 name = "ravust-os"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 description = "The two calls of Windows that ravust needs and the standard library does not have"
