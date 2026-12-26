@@ -90,6 +90,8 @@ def suites(a):
         if code == 'timeout':
             rows[-1]['failed'].append(f'stopped after {LONGEST // 60} minutes')
         print(f"{'ok  ' if code == 0 else 'FAIL'} {s}: {rows[-1]['passed']} passed, {rows[-1]['seconds']} s", *failed, flush=True)
+        # What a test left out, because this computer cannot do it.
+        print(*re.findall(r'NOT TESTED.*\n', text), sep='', end='', flush=True)
         if code != 0:
             print(text, flush=True)
     return rows
