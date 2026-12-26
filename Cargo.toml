@@ -1,0 +1,42 @@
+[package]
+name = "ravust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Keeps cargo from compiling twice: dependents stay when only the inside of a function changed, and every folder shares what was compiled"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tahakuzgun/ravust"
+keywords = ["cargo", "build", "cache", "rustc-wrapper", "windows"]
+categories = ["development-tools::cargo-plugins", "development-tools::build-utils"]
+exclude = ["/.github", "/assets", "/bench", "/deny.toml", "/typos.toml", "/llms.txt"]
+
+[workspace]
+exclude = ["bench"]
+
+[dependencies]
+blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
+find-msvc-tools = "0.1"
+memchr = "2"
+ravust-os = { path = "crates/os", version = "0.1.0" }
+object = { version = "0.37", default-features = false, features = ["read_core", "std", "archive", "coff", "elf", "pe", "unaligned"] }
+quote = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zstd = { version = "0.13", default-features = false }
+toml_edit = { version = "0.23", default-features = false, features = ["parse", "display"] }
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing", "visit"] }
+
+[profile.release]
+opt-level = 3
+codegen-units = 16
+lto = false
+panic = "unwind"
+
+[lints.rust]
+unsafe_code = "forbid"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"

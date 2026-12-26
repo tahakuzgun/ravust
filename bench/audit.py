@@ -1,0 +1,270 @@
+"""Is a build with the tool the same program? For every edit: build with the tool, take a fingerprint of all machine code,
+then force the ordinary way (every dependent recompiled by rustc) in the same folder and compare byte by byte.
+python audit.py <project> --random N [--seed S] [--chain edits before a comparison] [--back jumps between the states of the chain]"""
+import argparse, glob, hashlib, json, os, random, re, struct, subprocess, sys, time, run, prepare
+H = os.path.dirname(os.path.abspath(__file__)); TOOL = os.environ.get('RAVUST_EXE') or os.path.join(H, '..', 'target', 'release', 'ravust.exe')
+def members(d):
+    names = b''; o = 8
+    while o + 60 <= len(d):
+        n = d[o:o + 16].decode().rstrip(); s = int(d[o + 48:o + 58]); b = d[o + 60:o + 60 + s]; o += 60 + s + (s & 1)
+        if n == '//': names = b
+        elif n != '/': yield (names[int(n[1:]):].split(b'\0')[0].decode() if n[1:].isdigit() else n), b
+def sections(d):
+    """Sections of a program; the debug directory holds a time and an id that differ in every link."""
+    pe = struct.unpack_from('<I', d, 60)[0]; n, opt = struct.unpack_from('<H', d, pe + 6)[0], struct.unpack_from('<H', d, pe + 20)[0]; t = pe + 24 + opt; r = {}
+    for i in range(n):
+        name = d[t + i * 40:t + i * 40 + 8].rstrip(b'\0').decode(); size, _, raw, off = struct.unpack_from('<IIII', d, t + i * 40 + 8)
+        r[name] = d[off:off + min(size, raw)]
+    return r
+OWN_NAME = re.compile(rb'\.[0-9a-z]{4,13}\.rcgu\.o')
+def without_checksums(d):
+    """An object keeps a checksum of its line tables. They hold the object's own name, so the checksum follows the random word too."""
+    if d[:4] == b'\0\0\xff\xff': sym, cnt, size = *struct.unpack_from('<II', d, 48), 20
+    else: sym, cnt, size = *struct.unpack_from('<II', d, 8), 18
+    d = bytearray(d); i = 0
+    # The tool writes a time made of the content into the header, so that the linker can tell changed objects. rustc leaves it empty.
+    at = 8 if d[:4] == b'\0\0\xff\xff' else 4; d[at:at + 4] = b'\0' * 4
+    while i < cnt:
+        o = sym + i * size; aux = d[o + size - 1]
+        if aux and d[o + size - 2] == 3 and d[o:o + 8] == b'.debug$S': d[o + size + 8:o + size + 12] = b'\0' * 4
+        i += 1 + aux
+    return bytes(d)
+def without_sources(d):
+    """The object without the checksums of its source files, and those checksums. A debugger compares them with the file."""
+    n, opt = struct.unpack_from('<H', d, 2)[0], struct.unpack_from('<H', d, 16)[0]; at = 20 + opt; found = set()
+    if d[:4] == b'\0\0\xff\xff': n, at = struct.unpack_from('<I', d, 44)[0], 56
+    b = bytearray(d)
+    for i in range(n):
+        h = at + i * 40
+        if d[h:h + 8] != b'.debug$S': continue
+        size, ptr = struct.unpack_from('<II', d, h + 16); o = ptr + 4; end = ptr + size
+        while o + 8 <= end:
+            kind, length = struct.unpack_from('<II', d, o); e = o + 8
+            if kind == 0xf4:
+                while e < o + 8 + length:
+                    k = d[e + 4]; found.add(d[e + 6:e + 6 + k].hex()); b[e + 6:e + 6 + k] = b'\0' * k; e += (6 + k + 3) & ~3
+            o += 8 + ((length + 3) & ~3)
+    return bytes(b), found
+OBJECTS = {}
+def fingerprint(target, tool):
+    r = {}; OBJECTS.clear()
+    for f in glob.glob(os.path.join(target, 'debug', 'build', '*', '*', 'out', '*.rlib')):
+        if not os.path.isdir(os.path.join(target, 'debug', '.ravust', os.path.basename(f)[3:-5])): continue
+        for n, b in members(open(f, 'rb').read()):
+            if n.startswith('lib.rmeta'): continue
+            # rustc puts a random word of the run into the name of every object, and the object repeats its name. One that comes
+            # from the incremental cache repeats the word of the run that made it.
+            p = n.split('.')
+            if p[-2:] == ['rcgu', 'o']: b = OWN_NAME.sub(lambda m: b'.' + b'0' * (len(m[0]) - 8) + b'.rcgu.o', b); b = without_checksums(b); n = '.'.join(p[:-3])
+            if n.count('.') and p[-1] == 'o':
+                b, sources = without_sources(b); r[os.path.basename(f) + ':' + n + ':sources'] = ' '.join(sorted(sources))
+            r[os.path.basename(f) + ':' + n] = hashlib.sha256(b).hexdigest(); OBJECTS[os.path.basename(f) + ':' + n] = b
+    for f in glob.glob(os.path.join(target, 'debug', '*.exe')) + glob.glob(os.path.join(target, 'debug', 'examples', '*.exe')):
+        s = sections(open(f, 'rb').read())
+        # What the program was linked from: with the tool its own list, for rustc alone the newest finished folder of the incremental
+        # compilation. After going back to an earlier state that folder still belongs to the last state that rustc has seen.
+        name = os.path.basename(f)[:-4]; kept = glob.glob(os.path.join(target, 'debug', '.ravust', name.replace('-', '_') + '-*', 'objects')); own = {}
+        if tool:
+            if len(kept) != 1: sys.exit(f'{len(kept)} folders with objects of {name}')
+            for o in glob.glob(os.path.join(kept[0], '*.rcgu.o')):
+                part = os.path.basename(o).split('.')
+                if len(part) == 5: own[part[1]] = o
+        else:
+            done = [d for d in glob.glob(os.path.join(target, 'debug', 'incremental', name.replace('-', '_') + '-*', 's-*')) if os.path.isdir(d) and not d.endswith('-working')]
+            own = {os.path.basename(o)[:-2]: o for o in glob.glob(os.path.join(max(done, key=os.path.getmtime), '*.o'))} if done else {}
+        for unit, o in own.items():
+            k = name + ' itself:' + unit; b = open(o, 'rb').read()
+            # rustc makes the doors to the allocator anew for every link and does not keep them in the incremental folder.
+            if any(n.endswith('___rust_dealloc') for l in Object(b).defined.values() for n, _ in l): continue
+            b = without_checksums(OWN_NAME.sub(lambda m: b'.' + b'0' * (len(m[0]) - 8) + b'.rcgu.o', b))
+            b, sources = without_sources(b); r[k + ':sources'] = ' '.join(sorted(sources)); r[k] = hashlib.sha256(b).hexdigest(); OBJECTS[k] = b
+        for n in ('.text', '.pdata'): r[os.path.basename(f) + ':' + n] = hashlib.sha256(s.get(n, b'')).hexdigest()
+    return r
+CRATE = re.compile(r'Cs[0-9A-Za-z]*_(\d+)_?(\w+)$')
+def without_crate(name):
+    i = len(name)
+    while (i := name.rfind('Cs', 0, i)) > 2:
+        m = CRATE.match(name, i)
+        if m and int(m[1]) == len(m[2]): return name[:i]
+    return name
+PRIVATE = re.compile(r'^(\.L|anon|alloc_|vtable|__unnamed|\.[a-z])')
+def generic(name):
+    """The name without the crate that compiled it, for an instance of generic code; None for anything else. Such a name has a second
+    path behind the first one."""
+    if not name.startswith('_R'): return None
+    cut = without_crate(name); return cut + '@' if cut != name and len(cut) > 4 and cut[2:].count('Cs') >= 1 else None
+class Object:
+    """What an object holds: {name: hash of the code or data}. A hash covers the bytes, the names of everything the code refers to, and
+    the content of what has no name of its own, down to the last constant."""
+    def __init__(o, d):
+        if d[:4] == b'\0\0\xff\xff': n, sym, count, head, size = struct.unpack_from('<I', d, 44)[0], *struct.unpack_from('<II', d, 48), 56, 20
+        else: n, sym, count, head, size = struct.unpack_from('<H', d, 2)[0], *struct.unpack_from('<II', d, 8), 20 + struct.unpack_from('<H', d, 16)[0], 18
+        st = sym + count * size; o.symbols, o.defined, o.lent, o.known = {}, {}, set(), {}; text = lambda at: d[st + at:d.index(b'\0', st + at)].decode('utf8', 'replace'); i = 0
+        while i < count:
+            p = sym + i * size; z, at = struct.unpack_from('<II', d, p); name = text(at) if z == 0 else d[p:p + 8].rstrip(b'\0').decode('utf8', 'replace')
+            value, sec = struct.unpack_from('<Ih' if size == 18 else '<Ii', d, p + 8); named = d[p + size - 2] == 2 and not PRIVATE.match(name)
+            g = generic(name) if named else None; o.symbols[i] = (g or name, value, sec, named)
+            if named and sec > 0: o.defined.setdefault(sec, []).append((g or name, value))
+            elif g: o.lent.add(name)
+            i += 1 + d[p + size - 1]
+        o.sections = {}
+        for i in range(n):
+            h = head + i * 40; name = d[h:h + 8].rstrip(b'\0'); name = text(int(name[1:])) if name[:1] == b'/' else name.decode(); length, ptr, rel, _, nrel, _, flags = struct.unpack_from('<IIIIHHI', d, h + 16); first = 0
+            if flags & 0x01000000: nrel, first = struct.unpack_from('<I', d, rel)[0], 1
+            o.sections[i + 1] = name, d[ptr:ptr + length] if ptr else length, [struct.unpack_from('<IIH', d, rel + j * 10) for j in range(first, nrel)]
+    def target(o, k, seen):
+        name, value, sec, named = o.symbols[k]
+        return name if named or sec <= 0 else f'{o.hash(sec, seen)}+{value}'
+    def hash(o, sec, seen=()):
+        if sec in seen: return f'above {len(seen) - seen.index(sec)}'
+        if sec not in o.known:
+            name, data, rel = o.sections[sec]; h = hashlib.sha256(repr((name.split('$')[0], data, [(a, t, o.target(k, (*seen, sec))) for a, k, t in rel])).encode()).hexdigest()
+            # A loop looks different from each of its places, so only what was asked for first is remembered.
+            if seen: return h
+            o.known[sec] = h
+        return o.known[sec]
+    def owner(o, rel):
+        """The function that an entry of the unwinder is about: its first reference leads to the function, by name or by section."""
+        if not rel: return ''
+        name, _, sec, named = o.symbols[rel[0][1]]
+        return name if named or sec not in o.defined else o.defined[sec][0][0]
+    def content(o):
+        """Names with their hashes, and what only the unwinder or nobody names. Debug information is left to the comparison of bytes."""
+        named, loose = {}, []
+        for sec, (name, _, rel) in o.sections.items():
+            if name.startswith('.debug') or name == '.llvm_addrsig': continue
+            if sec in o.defined:
+                for n, value in o.defined[sec]: named.setdefault(n, []).append(f'{o.hash(sec)}+{value}')
+            # The tables behind it (.xdata) are part of its hash, because it refers to them.
+            elif name.startswith('.pdata'): loose.append((o.owner(rel), name.split('$')[0], o.hash(sec)))
+        return named, loose
+def content(objects):
+    named, loose, lent = {}, [], set()
+    for b in objects:
+        o = Object(b); n, l = o.content(); loose += l; lent |= o.lent
+        for k, v in n.items(): named.setdefault(k, set()).update(v)
+    return named, loose, lent
+def explain_crate(old, new):
+    """What differs between two versions of a crate beyond the places where generic code was compiled. rustc spreads the functions over
+    the objects by their number, so one copy more or less moves others: all objects are looked at together. Returns what is not
+    explained, the generic functions that only one version holds, and the ones that the versions take from different crates."""
+    (x, lx, bx), (y, ly, by) = content(old), content(new); moved = {n for n in x.keys() ^ y.keys() if n.endswith('@')}
+    wrong = [f'{n} is another one' for n in x.keys() & y.keys() if not x[n] & y[n]] + [f'{n} only in one' for n in (x.keys() ^ y.keys()) - moved]
+    left = lambda l: {q for q in l if q[0] not in moved}
+    return wrong + [f'unwinding of {q[0]} differs' for q in left(lx) ^ left(ly)], sorted(moved), sorted(bx ^ by)
+def same_code(names, where):
+    """Is a piece of generic code the same in every crate that holds one of these symbols?"""
+    found = {}
+    for b in where:
+        if not any(n.encode() in b for n in names): continue
+        for n, v in Object(b).content()[0].items(): found.setdefault(n, []).append(v)
+    return [n for n in {generic(n) for n in names} if n not in found or not set.intersection(*map(set, found[n]))]
+def sections_of(d):
+    """(name, bytes, relocations) of every section of a small object."""
+    n, sym, cnt = struct.unpack_from('<H', d, 2)[0], *struct.unpack_from('<II', d, 8); st = sym + cnt * 18; r = []
+    for i in range(n):
+        h = 20 + i * 40; name = d[h:h + 8].rstrip(b'\0'); name = d[st + int(name[1:]):].split(b'\0', 1)[0] if name[:1] == b'/' else name
+        size, ptr, rel, _, nr = struct.unpack_from('<IIIIH', d, h + 16); r.append((name.decode(), d[ptr:ptr + size], d[rel:rel + nr * 10]))
+    return r
+def symbols_of(d):
+    """Raw names with their section and value, in the order of the table."""
+    sym, cnt = struct.unpack_from('<II', d, 8); st = sym + cnt * 18; r = []; i = 0
+    while i < cnt:
+        o = sym + i * 18; z, a = struct.unpack_from('<II', d, o); raw = d[st + a:].split(b'\0', 1)[0] if z == 0 else d[o:o + 8].rstrip(b'\0')
+        r.append((i, raw.decode('utf8', 'replace'), *struct.unpack_from('<IhH', d, o + 8), d[o + 16], d[o + 18:o + 18 * (1 + d[o + 17])].hex())); i += 1 + d[o + 17]
+    return r
+def where(a, b):
+    """The first differing bytes of every section that differs."""
+    r = [('symbol', p, q) for p, q in zip(symbols_of(a), symbols_of(b)) if p != q][:8]
+    x, y = sections_of(a), sections_of(b); r += [] if len(x) == len(y) else [f'{len(x)} and {len(y)} sections']
+    for p, q in zip(x, y):
+        if p == q: continue
+        at = next((i for i in range(min(len(p[1]), len(q[1]))) if p[1][i] != q[1][i]), min(len(p[1]), len(q[1])))
+        r.append((p[0], q[0], len(p[1]), len(q[1]), sum(i != j for i, j in zip(p[1], q[1])), p[1][max(0, at - 40):at + 40], q[1][max(0, at - 40):at + 40], 'relocations ' + ('same' if p[2] == q[2] else 'differ')))
+    return r
+FN = re.compile(r'^( *)(pub(?:\([^)]*\))? )?((?:const |async |unsafe )*)fn \w+[^;{}]*\{[ \t]*\r?$', re.M)
+def random_edit(root, rnd):
+    files = [f for f in subprocess.run(['git', 'ls-files', 'crates/*/src/*.rs'], cwd=root, capture_output=True, text=True).stdout.split() if '/tests' not in f]
+    while True:
+        f = os.path.join(root, rnd.choice(files)); s = open(f, encoding='utf8', newline='').read(); m = list(FN.finditer(s))
+        m = [x for x in m if 'const ' not in x.group(3)]
+        if not m: continue
+        x = rnd.choice(m); at = x.end(); n = rnd.randrange(1000, 99999)
+        new = rnd.choice([f' let probe = {n}usize; std::hint::black_box(probe);', f' let probe: Vec<u{rnd.choice([8, 16, 32])}> = vec![{n % 200}]; std::hint::black_box(&probe);',
+                          f'\n    // {n}\n    std::hint::black_box({n}usize);', f' if std::hint::black_box({n}usize) == 3 {{ panic!("probe {n}"); }}'])
+        return f, s, s[:at] + new + s[at:]
+def main():
+    p = argparse.ArgumentParser(); p.add_argument('project'); p.add_argument('--random', type=int, default=0); p.add_argument('--seed', type=int, default=1); p.add_argument('--target'); p.add_argument('--skip', type=int, default=0, help='comparisons to pass over, with the same edits left for the rest'); p.add_argument('--chain', type=int, default=1, help='edits built one after another with the tool before the one comparison'); p.add_argument('--unshared', action='store_true', help='without generic code shared between crates, so that both ways must give the same bytes')
+    p.add_argument('--back', type=int, default=0, help='after the edits, so many jumps to a state that was built before, as with branches'); p.add_argument('--logs', action='store_true', help='what the tool did in every build, in results/raw'); a = p.parse_args(); root = os.path.join(H, 'projects', a.project); target = os.path.join(H, 'target', a.target or a.project + '-r'); log = os.path.join(H, 'results', 'raw', f'audit-{a.project}')
+    rnd = random.Random(a.seed); counts = {}; bad = 0
+    def build(off):
+        e = prepare.env({'CARGO_TARGET_DIR': target, 'RUSTC_WRAPPER': TOOL, 'RAVUST_LOG': log + '.ravust', 'RAVUST_NO_INPLACE': '1'} | ({'RAVUST_OFF': '1'} if off else {}) | ({'RUSTC_BOOTSTRAP': '1', 'RUSTFLAGS': '-Zshare-generics=n'} if a.unshared else {}))
+        if os.path.exists(log + '.ravust'): os.remove(log + '.ravust')
+        c = run.run(['cargo', *prepare.P[a.project]], root, e, log + '.log')
+        if a.logs and os.path.exists(log + '.ravust'): counts['builds'] = counts.get('builds', 0) + 1; open(log + '.steps', 'a', encoding='utf8').write(f"== build {counts['builds']}{' without the tool' if off else ''}\n" + open(log + '.ravust', encoding='utf8').read())
+        return c[0], c[1], open(log + '.ravust', encoding='utf8').read().splitlines() if os.path.exists(log + '.ravust') else []
+    if build(False)[0]: sys.exit('first build failed, see ' + log + '.log')
+    for i in range(a.random):
+        if i < a.skip:
+            back = {}
+            for _ in range(a.chain):
+                f, old, new = random_edit(root, rnd); back.setdefault(f, old); open(f, 'w', encoding='utf8', newline='').write(new)
+            for f, old in back.items(): open(f, 'w', encoding='utf8', newline='').write(old)
+            continue
+        saved = {}; rel = []; kept = []; cut = None; lines = []; wall = 0; failed = False; states = [{}]; at = 0
+        try:
+            for _ in range(a.chain):
+                f, old, new = random_edit(root, rnd)
+                open(f, 'w', encoding='utf8', newline='').write(new); code, w, now = build(False)
+                if code:
+                    # The edit is wrong only if rustc alone says so too.
+                    keep = f"{log}-failed-{i}-{counts.get('FAILED WITH THE TOOL ONLY', 0)}"; text = open(log + '.log', encoding='utf8', errors='replace').read()
+                    if build(True)[0]:
+                        k = 'does not compile'; print('    does not compile', os.path.relpath(f, root), [l for l in open(log + '.log', encoding='utf8', errors='replace').read().splitlines() if l.startswith('error') or 'os error' in l][:4], flush=True)
+                    else:
+                        k = 'FAILED WITH THE TOOL ONLY'; bad += 1; open(keep + '.log', 'w', encoding='utf8').write(text + '\n' + '\n'.join(now)); print('    FAILED WITH THE TOOL ONLY', os.path.relpath(f, root), keep, [l for l in text.splitlines() if l.startswith('error') or 'caused by' in l.lower()][:4], flush=True)
+                    counts[k] = counts.get(k, 0) + 1; open(f, 'w', encoding='utf8', newline='').write(old); failed = True; continue
+                failed = False; saved.setdefault(f, old); states.append({**states[-1], f: new}); at = len(states) - 1; rel.append(os.path.relpath(f, root)); wall += w; lines += now
+                kept += [l for l in now if l.endswith(': kept') or l.endswith('linked again')]; here = next((l for l in now if 'interface kept' in l or 'crates use it' in l), None); cut = cut or here
+                counts['edits built'] = counts.get('edits built', 0) + 1; counts['edits cut off'] = counts.get('edits cut off', 0) + bool(here)
+            # An edit that failed was taken back; the tool has not seen that yet.
+            if failed and build(False)[0]: counts['FAILED WITH THE TOOL ONLY'] = counts.get('FAILED WITH THE TOOL ONLY', 0) + 1; bad += 1; print('    FAILED after an edit was taken back'); continue
+            if not rel: continue
+            for _ in range(a.back):
+                at = rnd.choice([n for n in range(len(states)) if n != at])
+                for f, old in saved.items():
+                    text = states[at].get(f, old)
+                    if open(f, encoding='utf8', newline='').read() != text: open(f, 'w', encoding='utf8', newline='').write(text)
+                code, w, now = build(False); wall += w; lines += now; rel.append(f'-> {at}'); back = sum(': back' in l for l in now)
+                counts['jumps'] = counts.get('jumps', 0) + 1; counts['crates put back'] = counts.get('crates put back', 0) + back; counts['jumps with rustc'] = counts.get('jumps with rustc', 0) + any('compiled' in l for l in now)
+                if code: counts['FAILED WITH THE TOOL ONLY'] = counts.get('FAILED WITH THE TOOL ONLY', 0) + 1; bad += 1; failed = True; print('    FAILED after a jump', rel, flush=True); break
+            if failed and a.back: continue
+            one = fingerprint(target, True); before = dict(OBJECTS)
+            for f in saved: os.utime(f)
+            code, plain, _ = build(True)
+            if code: print('PLAIN BUILD FAILED', rel); bad += 1; continue
+            two = fingerprint(target, False); diff = sorted(k for k in one.keys() | two.keys() if one.get(k) != two.get(k))
+            old_sources = [d for d in diff if d.endswith(':sources') and d in one and d in two]; diff = [d for d in diff if not d.endswith(':sources')]
+            if old_sources: counts['objects with the checksum of an older source'] = counts.get('objects with the checksum of an older source', 0) + len(old_sources)
+            counts['comparisons'] = counts.get('comparisons', 0) + 1; word = 'same'
+            if diff:
+                # A program differs when its libraries do; alone it needs an explanation of its own.
+                word = 'shared'; crates = sorted({d.split(':')[0] for d in diff if '.exe:' not in d})
+                if not crates: word = 'DIFFERENT'
+                for c in crates:
+                    of = lambda all: [o for k, o in all.items() if k.split(':')[0] == c]; wrong, moved, lent = explain_crate(of(before), of(OBJECTS))
+                    # Another provider is fine when its code is the same, in the build with the tool and in the ordinary one.
+                    wrong += [f'{n} is not the same code where it is taken from' for n in same_code(lent, [*before.values(), *OBJECTS.values()])] if lent else []
+                    print(f'    {c}: {len(moved)} generic functions held by another crate {[m[:90] for m in moved[:3]]}; {len(lent)} taken from another crate {[m[:120] for m in lent[:4]]}; not explained: {wrong[:4]}')
+                    if wrong or not (moved or lent):
+                        word = 'DIFFERENT'; keep = os.path.join(H, 'results', 'raw', f'different-{a.project}-{a.seed}-{i}'); os.makedirs(keep, exist_ok=True)
+                        for tag, all in (('tool', before), ('plain', OBJECTS)):
+                            for k, o in all.items():
+                                if k.split(':')[0] == c: open(os.path.join(keep, f"{re.sub('[^0-9A-Za-z_.-]', '_', k)[-90:]}.{tag}.o"), 'wb').write(o)
+                counts[word] = counts.get(word, 0) + 1; bad += word == 'DIFFERENT'
+            print(f"{i:3} {word:9} {len(old_sources):2} old checksums {wall:6.1f} s / {plain:6.1f} s  kept {len(kept):2}  {(cut or next((l for l in lines if 'with' not in l and 'kept' not in l), ''))[:110]}  {' '.join(rel)}", flush=True)
+        finally:
+            for f, old in saved.items(): open(f, 'w', encoding='utf8', newline='').write(old)
+    print('edits', counts, 'different programs', bad)
+    build(False)
+if __name__ == "__main__": main()

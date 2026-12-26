@@ -1,0 +1,20 @@
+# cargo deny check, https://embarkstudios.github.io/cargo-deny
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+# All of these allow a program under MIT or Apache-2.0. A new one in this list is a decision, not a formality.
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0"]
+
+[bans]
+# Two versions of one crate only cost time in a build of Ravust. Today that is syn and winnow.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

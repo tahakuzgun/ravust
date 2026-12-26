@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # At most one pull request a week for the actions and one for the crates. A new version waits a week first, because bad ones are often found in days.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ["*"]
+    labels: [dependencies]

@@ -1,0 +1,14 @@
+# https://github.com/crate-ci/typos
+[files]
+extend-exclude = ["*.tsv", "src/record_kinds.txt"]
+
+[default]
+# Short names of commits.
+extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b"]
+
+[default.extend-identifiers]
+# The start of two variables of cargo, a function of the C library, a command typed wrongly on purpose, and a type in a test.
+CARGO_REGISTR = "CARGO_REGISTR"
+_seh_filter_dll = "_seh_filter_dll"
+cleann = "cleann"
+Abd = "Abd"

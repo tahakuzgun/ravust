@@ -1,0 +1,36 @@
+# Changelog
+
+Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
+
+## 0.1.0 (26 December 2026)
+
+The first version. It runs on Windows with the MSVC toolchain and stable Rust.
+
+### What it does
+
+- After an edit, keeps the crates above when they can't notice the change, and links the program again. Changes inside functions, comments and private items usually qualify.
+- When the body of a generic or `#[inline]` function changes, compiles only the crates that contain its code.
+- Links the dependencies of a large debug program once, while nobody is building. After an edit only your own part is linked. For smaller programs it lets Microsoft's linker change the last one in place.
+- Writes moved line numbers into the finished machine code, so many crates above a new line aren't compiled again.
+- Compresses the build folder while nobody is building.
+- Shares compiled crates, build script results and procedural macros between all projects, folders and git worktrees of a user. This covers debug and release builds.
+- Puts back earlier results when you return to a branch or undo an edit.
+- Compresses what it keeps and deletes the results that weren't used for the longest time. The limit is 20 GB unless you set another.
+- Works in front of sccache. `ravust setup` finds it and passes on what Ravust doesn't keep itself.
+- `ravust why` tells you what happened to each crate and the reason. `why`, `status`, `limit` and `clean` print JSON with `--json`.
+- `ravust setup --undo` puts cargo's settings file back as it was. `ravust uninstall` also deletes everything Ravust has written, except the program itself.
+
+### Known limits
+
+- The very first build on a computer doesn't get faster.
+- Crates above an edit are kept only with Rust 1.100 and 1.101. With another version rustc compiles them. The shared store works either way.
+- A change to a public signature, type, constant or macro still compiles everything above it. That build takes slightly longer than with cargo alone.
+- In a release build, an edit compiles the same crates as before. A program with LTO isn't kept.
+- Crates of the type `cdylib` or `dylib` are always compiled.
+- After you add lines above a generic function, a crate that's compiled later can show the old line numbers for it, until the next change that compiles the library's dependents.
+- A debugger may refuse to show the source of a changed file when you step into it from a crate that was kept, because the crate still names the old version.
+- `cargo doc` can show an old comment for an item that another crate re-exports.
+
+### Numbers
+
+Seven projects in eleven situations, with cargo, with sccache and with Ravust, are in the [table of the README](README.md#results). I measured them on 26 December 2026 on an Intel i5-12400F with Rust 1.101.

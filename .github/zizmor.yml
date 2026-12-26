@@ -1,0 +1,5 @@
+# https://docs.zizmor.sh/configuration
+rules:
+  # GitHub recommends `$/` for a workflow of the same repository, but the newest actionlint (1.7.12) calls it an error. `./` means the same commit here.
+  self-repository:
+    disable: true

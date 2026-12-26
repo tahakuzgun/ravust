@@ -1,0 +1,21 @@
+name: Idea
+description: Something Ravust could do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: wait
+    attributes:
+      label: What do you wait for today, or what is in your way?
+      description: The situation helps me more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you change?
+  - type: checkboxes
+    id: self
+    attributes:
+      label: Would you work on it?
+      options:
+        - label: I'd like to write it myself, if you think it fits.

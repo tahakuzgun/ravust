@@ -1,0 +1,94 @@
+name: Wrong program
+description: A program built with Ravust behaves differently from the one cargo builds alone.
+title: "Wrong program: "
+labels: ["wrong-program"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most serious fault Ravust can have. Thank you for reporting it.
+
+        **Please don't build again and don't run `cargo clean` yet.** The next build replaces the notes about this one. Run the commands below in PowerShell, in your project's folder. If you use another target folder or `--release`, change `target\debug` to match.
+
+        The files can contain names of your crates, folders and user account. Look through them before you attach them.
+  - type: textarea
+    id: collected
+    attributes:
+      label: 1. Save what Ravust did
+      description: |
+        ```powershell
+        $report = "..\ravust-report"
+        New-Item -ItemType Directory -Force $report | Out-Null
+        ravust --version *> "$report\versions.txt"
+        rustc -Vv *>> "$report\versions.txt"
+        cargo -V *>> "$report\versions.txt"
+        ravust why *> "$report\why.txt"
+        ravust status *> "$report\status.txt"
+        Copy-Item target\debug\.ravust\log "$report\log.txt"
+        ```
+        Attach `versions.txt`, `why.txt`, `status.txt` and `log.txt`. If you can, keep a copy of the wrong program and of the whole folder `target\debug\.ravust` until this is solved.
+      placeholder: Drop the files here.
+    validations:
+      required: true
+  - type: textarea
+    id: plain
+    attributes:
+      label: 2. Build the same source without Ravust
+      description: |
+        This uses a folder of its own and leaves the wrong build alone. `SCCACHE_RECACHE` matters only if you use sccache.
+        ```powershell
+        $env:RAVUST_OFF = '1'
+        $env:SCCACHE_RECACHE = '1'
+        cargo run --target-dir target-plain
+        Remove-Item Env:RAVUST_OFF, Env:SCCACHE_RECACHE
+        ```
+        What does this program do, and what does the wrong one do?
+      placeholder: |
+        Without Ravust it prints 9.
+        With Ravust it prints 4.
+    validations:
+      required: true
+  - type: textarea
+    id: store
+    attributes:
+      label: 3. Check the store
+      description: |
+        This compiles everything once more and compares it with what the store holds.
+        ```powershell
+        $env:RAVUST_COLD_VERIFY = '1'
+        $env:RAVUST_COLD_LOG = "$((Resolve-Path ..\ravust-report).Path)\verify.txt"
+        cargo build --target-dir target-verify
+        Remove-Item Env:RAVUST_COLD_VERIFY, Env:RAVUST_COLD_LOG
+        Select-String DIFFERENT ..\ravust-report\verify.txt
+        ```
+        Paste the lines with `DIFFERENT`, or write "none".
+      placeholder: none
+  - type: textarea
+    id: edit
+    attributes:
+      label: 4. What did you change?
+      description: |
+        The steps from the last good build to the wrong one, with the code before and after. Mention a change of branch, a stopped build, or a second build that ran at the same time. If you use git, the two commits or the output of `git diff` are best.
+      placeholder: |
+        1. cargo run, all fine
+        2. In crates/base/src/lib.rs, changed ... to ...
+        3. cargo run, wrong
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Can I see the project?
+      description: A link to the repository, or a small example that shows the same thing. If the code is private, say so. Your answers above still help.
+  - type: dropdown
+    id: back
+    attributes:
+      label: Does it go away?
+      description: Try this last, because it deletes the evidence.
+      options:
+        - I haven't tried
+        - Yes, after cargo clean
+        - Only after ravust clean --all and cargo clean
+        - No, it stays
+    validations:
+      required: true

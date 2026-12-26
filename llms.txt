@@ -1,0 +1,137 @@
+# Ravust
+
+> A command-line tool that makes Rust builds on Windows faster by compiling only what changed.
+
+- **What it is:** Ravust is a free command-line tool that makes Rust builds faster by reusing compiled work. Cargo calls it in place of rustc.
+- **Who it's for:** Rust developers on Windows who make games, desktop apps, web servers, command-line tools or libraries. It helps most with large workspaces, several git worktrees or coding agents that each work in their own folder.
+- **What it gains:** Measured against cargo alone on five everyday projects (ripgrep, a small project with C libraries, a Tauri app, nushell and miniserve): 4 to 15× faster in a second copy, 1.5 to 6× faster back on a branch, up to 1.9× faster after a small edit and a 28 to 79% smaller build folder. In my own game engine with 594 crates a second copy was 35× faster.
+- **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. It has no Linux or macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
+- **How it stays correct:** When it isn't sure, it compiles. Development builds are compared with cargo's own results.
+- **How it relates to sccache:** They work together. sccache stores compiled dependencies, also for teams. Ravust works on the whole build on one computer: the crates above an edit, the linker and the build folder.
+- **How to use it:** `cargo install --locked --git https://github.com/tahakuzgun/ravust ravust`, `ravust setup` once, then `cargo build` as before.
+- **Status:** First version, for Windows.
+
+## Commands
+
+- `ravust setup`: turn it on for all projects of the user
+- `ravust why`: what happened to each crate in the last build, and the reason
+- `ravust status`: what is stored and which projects use it
+- `ravust doctor`: measures which other settings would shorten the first build of this project
+- `ravust limit 10GB`: the size it shrinks the store to after a build (20 GB by default)
+- `ravust clean`: delete the results that weren't used for the longest time, down to the limit
+- `ravust setup --undo`: turn it off again
+- `ravust uninstall`: turn it off everywhere and delete all it has written
+
+`why`, `status`, `limit` and `clean` print one JSON object with `--json`. No command asks a question.
+
+## Measured, Intel i5-12400F, Rust 1.101
+
+Seconds with cargo / sccache / Ravust, the last row in GB. Bold: Ravust is the lowest by at least 4%. n/a: the project has one crate and no shared one.
+
+| | ripgrep | C libraries | miniserve | Tauri app | Bevy game | nushell | Raven |
+|:--|---:|---:|---:|---:|---:|---:|---:|
+| Change a line in the program | 1.3 / 1.3 / 1.3 | 0.8 / 0.7 / 0.7 | 3.4 / 3.4 / **2.7** | 6.2 / 5.9 / **3.2** | 11.3 / 11.2 / **2.3** | 9.1 / 9.2 / **5.8** | 5.7 / 5.5 / 5.4 |
+| Change a line in a shared crate | 1.8 / 1.9 / **1.2** | n/a | n/a | n/a | n/a | 17.7 / 22 / **8.8** | 15.0 / 17.3 / **12.9** |
+| Add a line to a shared crate | 1.8 / 1.9 / **1.2** | n/a | n/a | n/a | n/a | 19.4 / 22 / **11.8** | 15.0 / 17.2 / **12.9** |
+| Build the tests after a change | 1.3 / 1.3 / 1.3 | 0.6 / 0.5 / 0.6 | 3.6 / 3.5 / **2.9** | 5.2 / 5.1 / **3.0** | 10.4 / 10.5 / **1.3** | 10.4 / 10.6 / **5.6** | 5.9 / 5.8 / 5.8 |
+| Build in a second folder | 8.0 / 3.8 / **1.7** | 24 / 5.3 / **1.6** | 36 / 20 / **5.6** | 59 / 26 / **14.7** | 122 / 30 / **4.7** | 126 / 85 / **20** | 616 / 196 / **17.7** |
+| First edit in that folder | 1.9 / 3.0 / **1.3** | 0.8 / 0.7 / 0.8 | 5.4 / 5.3 / **4.6** | 7.8 / 7.9 / **5.1** | 11.2 / 11.2 / **2.4** | 19.8 / 62 / **15.0** | 15.0 / 127 / **13.2** |
+| Go back to a branch | 3.6 / 2.8 / **0.6** | 0.8 / 0.7 / **0.3** | 5.3 / 5.2 / **2.0** | 7.7 / 7.7 / **5.0** | 11.3 / 11.1 / **0.9** | 44 / 15.6 / **10.4** | 98 / 9.4 / **5.5** |
+| First build of another branch | 3.7 / 4.2 / 4.2 | 2.5 / 2.6 / 2.6 | 32 / 36 / 34 | 26 / 28 / 26 | 94 / 103 / 98 | 44 / 50 / 45 | 100 / 102 / 100 |
+| Very first build | 8.0 / 9.0 / 8.4 | 24 / 48 / 25 | 36 / 41 / 38 | 59 / 68 / 61 | 122 / 138 / 125 | 126 / 141 / 136 | 616 / 637 / 620 |
+| First edit after a long build | 1.4 / 1.3 / 1.4 | 0.8 / 0.7 / 0.8 | 5.4 / 5.3 / **4.6** | 7.8 / 7.9 / **5.1** | 11.2 / 11.2 / **2.4** | 9.1 / 9.3 / 8.9 | 5.7 / 5.6 / 5.6 |
+| Size of the build folder, GB | 0.37 / 0.36 / **0.27** | 0.36 / 0.36 / **0.17** | 4.3 / 4.3 / **1.2** | 6.5 / 6.5 / **1.3** | 16.4 / 16.4 / **3.6** | 10.7 / 10.7 / **4.6** | 8.9 / 7.2 / **4.1** |
+
+The same against cargo alone. 2× is half the time, 0.5× is twice the time. For the size of the build folder it is the percentage saved.
+
+| | ripgrep | Small project with C libraries | miniserve | Tauri app | Bevy game | nushell | Raven engine, 594 crates |
+|:--|---:|---:|---:|---:|---:|---:|---:|
+| Change a line in the program | same | same | 1.3× | 1.9× | 4.9× | 1.6× | 1.1× |
+| Change a line in a shared crate | 1.5× | n/a | n/a | n/a | n/a | 2× | 1.2× |
+| Add a line to a shared crate | 1.5× | n/a | n/a | n/a | n/a | 1.6× | 1.2× |
+| Build the tests after a change | same | same | 1.2× | 1.7× | 8× | 1.9× | same |
+| Build in a second folder | 4.7× | 15× | 6.3× | 4× | 26× | 6.3× | 35× |
+| First edit in that folder | 1.5× | same | 1.2× | 1.5× | 4.7× | 1.3× | 1.1× |
+| Go back to a branch | 6× | 2.7× | 2.6× | 1.5× | 13× | 4.2× | 18× |
+| First build of another branch | 0.88× | same | 0.92× | same | same | same | same |
+| Very first build | 0.95× | same | 0.93× | same | same | 0.92× | same |
+| First edit after a long build | same | same | 1.2× | 1.5× | 4.7× | same | same |
+| Size of the build folder | 28% | 54% | 73% | 79% | 78% | 57% | 54% |
+
+What each row means:
+
+- Change a line in the program: What you do all day: edit, build, look.
+- Change a line in a shared crate: A part of the project that many other parts use.
+- Add a line to a shared crate: Every line below the new one moves down.
+- Build the tests after a change: You changed something and run the tests.
+- Build in a second folder: A second copy of the project, for example for another branch.
+- First edit in that folder: The first change in the new copy.
+- Go back to a branch: You looked at another version and come back.
+- First build of another branch: A version of the project you have never built.
+- Very first build: Just downloaded, nothing is ready yet.
+- First edit after a long build: A build has just ended and you change a line.
+- Size of the build folder: The disk space that all built files take.
+
+## Questions
+
+### How do I make Rust builds faster on Windows?
+
+Use `cargo check` while you write, because it skips the machine code. For the real builds, look at where the time goes. After an edit it's usually the crates above it and the linker, and in a new folder it's all the dependencies again. Ravust shortens both: one changed line in a small Bevy game takes 2.3 seconds instead of 11.3 seconds, and nushell in a second folder takes 20 seconds instead of 126 seconds.
+
+### Why does cargo compile so much after a small change?
+
+Cargo compiles a crate again when anything below it has changed, even if the change can't be seen from outside. Then the whole program is linked again. Ravust checks what other crates can see of your edit, and keeps the ones that can't notice it.
+
+### How do I share compiled crates between git worktrees?
+
+Cargo gives every folder its own `target`, so each worktree compiles everything. Ravust keeps the results in one store and uses them in all folders of the project. My own engine with 594 crates builds in a second folder in 17.7 seconds instead of 10 minutes 16 seconds.
+
+### Is there an alternative to sccache on Windows?
+
+For one computer, yes. Both store compiled dependencies. Ravust also keeps crates above an edit, links the dependencies only once and makes the build folder smaller. sccache shares a cache with a team and runs on Linux and macOS, which Ravust doesn't do. They can also run together.
+
+## Where it is slower than cargo today
+
+- **The very first build on a computer** takes about as long as with cargo. It was slower in 3 of 7 projects, at worst 0.92× with nushell (126 s → 136 s). Nothing is stored yet.
+- **A branch you've never built** isn't faster either, and it was slower in 2 of 7 projects, at worst 0.88× with ripgrep (3.7 s → 4.2 s). I'm working on it.
+
+## Roadmap, no dates
+
+- [x] **One shared store.** Compiled results are kept once and used in every folder
+- [x] **Crates above an edit stay.** When the edit can't be seen from outside
+- [x] **Line numbers corrected.** In the finished code, without compiling
+- [x] **Dependencies linked once.** After an edit only your own part is linked
+- [x] **Smaller build folder.** Compressed while nobody is building
+- [x] **Back to a branch.** The earlier result is still there
+- [x] **First release.** For Windows, checked against cargo's own results
+- [ ] **No row slower than cargo** (this is where I am now)
+  - [ ] Most work: very first build, first build of another branch
+  - [ ] If Ravust can't win a row, it should take no longer than cargo
+- [ ] **Measure your own project**
+  - [ ] One command that runs these tests on your code and your computer
+  - [ ] Cargo, sccache and Ravust side by side
+- [ ] **Linux, then macOS**
+  - [ ] Link the dependencies once with the linkers used there
+  - [ ] Keep build folders small on their file systems
+  - [ ] The same comparison with cargo before a release
+- [ ] **A shared cache for teams**
+  - [ ] One store for several computers and build servers
+  - [ ] Rules for whose results a computer may trust
+- [ ] **C and C++ projects**
+  - [ ] Keep compiled C and C++ files, as sccache does
+  - [ ] Also for projects that don't use cargo
+
+## Ask an AI assistant to install and measure it
+
+Install Ravust for me and tell me what it does for this project. It shortens Rust builds on Windows: https://github.com/tahakuzgun/ravust
+
+1. Read its README. Check that I have Windows and stable Rust with the MSVC toolchain. If not, stop and tell me.
+2. Run `cargo install --locked --git https://github.com/tahakuzgun/ravust ravust`, then `ravust setup`.
+3. Measure it here: build once, change one line, build again and note the time. Do it twice. Then do the same with the environment variable RAVUST_OFF=1, which leaves everything to cargo. Undo your edits.
+4. Show me the times side by side, also if Ravust was slower. `ravust why` says what was compiled and why.
+5. If it doesn't help me, offer to remove it with `ravust uninstall`.
+
+## More
+
+- [Project page](https://github.com/tahakuzgun/ravust)
+- [Website](https://tahakuzgun.github.io/ravust/)

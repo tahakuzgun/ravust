@@ -1,0 +1,83 @@
+name: Build breaks
+description: A build fails or hangs with Ravust and works without it.
+title: "Build breaks: "
+labels: ["build-fails"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run the commands in PowerShell, in your project's folder. If you use another target folder or `--release`, change `target\debug` to match.
+
+        **To go on working:** `$env:RAVUST_OFF = '1'` leaves this window's builds to rustc. `ravust setup --undo` turns Ravust off for good.
+  - type: textarea
+    id: collected
+    attributes:
+      label: 1. Save the error and what Ravust did
+      description: |
+        ```powershell
+        $report = "..\ravust-report"
+        New-Item -ItemType Directory -Force $report | Out-Null
+        cargo build -v *> "$report\error.txt"
+        ravust why *> "$report\why.txt"
+        ravust status *> "$report\status.txt"
+        Copy-Item target\debug\.ravust\log "$report\log.txt"
+        ravust --version *> "$report\versions.txt"
+        rustc -Vv *>> "$report\versions.txt"
+        cargo -V *>> "$report\versions.txt"
+        ```
+        Attach the files. They can contain names of your crates, folders and user account, so look through them first.
+      placeholder: Drop the files here.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: 2. The error
+      description: The first error message, copied as text.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: plain
+    attributes:
+      label: 3. Does it build without Ravust?
+      description: |
+        ```powershell
+        $env:RAVUST_OFF = '1'
+        cargo build --target-dir target-plain
+        Remove-Item Env:RAVUST_OFF
+        ```
+      options:
+        - Yes, it builds
+        - No, it fails with the same error
+        - No, it fails with another error
+    validations:
+      required: true
+  - type: dropdown
+    id: fixed
+    attributes:
+      label: 4. What makes it build again with Ravust?
+      description: Try them in this order, after you've saved the files above.
+      options:
+        - Running cargo build a second time
+        - cargo clean
+        - ravust clean --all and cargo clean
+        - Nothing
+        - I haven't tried
+    validations:
+      required: true
+  - type: textarea
+    id: before
+    attributes:
+      label: What happened before?
+      description: For example an edit, a new branch, a new version of Rust, a stopped build, a full drive, or a second build at the same time.
+  - type: input
+    id: others
+    attributes:
+      label: Other tools in between
+      description: sccache, clippy, cargo-nextest, an editor that builds in the background, a different linker, or RUSTFLAGS.
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      description: A link if it's public, or the names of the packages in the error message.

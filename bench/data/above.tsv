@@ -1,0 +1,273 @@
+# 271 real edits of Bevy 0.20.1 and before: commit, crate, file, hunk of that file, why the crates above were compiled by the rules of version 16
+# needed: something above can see it. adds: nobody above could name it yet. The others were caution. Sorted by hand from the diffs.
+1c1a02a9316f	bevy_pbr	crates/bevy_pbr/src/volumetric_fog/render.rs	0	
+1c1a02a9316f	bevy_pbr	crates/bevy_pbr/src/volumetric_fog/render.rs	1	
+1c1a02a9316f	bevy_pbr	crates/bevy_pbr/src/volumetric_fog/render.rs	2	
+1c1a02a9316f	bevy_pbr	crates/bevy_pbr/src/volumetric_fog/render.rs	3	private
+1c1a02a9316f	bevy_pbr	crates/bevy_pbr/src/volumetric_fog/render.rs	4	
+334ea201fa60	bevy_scene	crates/bevy_scene/src/lib.rs	0	
+b6e088629fcb	bevy_ecs	crates/bevy_ecs/src/query/mod.rs	0	
+b6e088629fcb	bevy_ecs	crates/bevy_ecs/src/system/query.rs	0	import
+b6e088629fcb	bevy_ecs	crates/bevy_ecs/src/system/query.rs	1	
+b6e088629fcb	bevy_ecs	crates/bevy_ecs/src/system/query.rs	2	
+10f7db91303a	bevy_transform	crates/bevy_transform/src/systems.rs	0	
+10f7db91303a	bevy_transform	crates/bevy_transform/src/systems.rs	1	
+10f7db91303a	bevy_transform	crates/bevy_transform/src/systems.rs	2	
+10f7db91303a	bevy_transform	crates/bevy_transform/src/systems.rs	3	
+4e52d592bd3e	bevy_reflect	crates/bevy_reflect/src/impls/core/option.rs	0	private
+4e52d592bd3e	bevy_reflect	crates/bevy_reflect/src/impls/core/option.rs	1	needed
+8b6bc34ba4db	bevy_render	crates/bevy_render/src/render_resource/buffer_vec.rs	0	needed
+8b6bc34ba4db	bevy_render	crates/bevy_render/src/render_resource/buffer_vec.rs	1	
+9dc25c2b0d4d	bevy_scene	crates/bevy_scene/src/lib.rs	0	
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/hierarchy.rs	0	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/hierarchy.rs	1	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/hierarchy.rs	2	
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	0	private
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	1	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	2	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	3	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	4	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	5	
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	6	place
+b6e3ca526fcd	bevy_ecs	crates/bevy_ecs/src/relationship/related_methods.rs	7	place
+34305fe580dd	bevy_ecs	crates/bevy_ecs/src/entity/mod.rs	0	needed
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	0	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	1	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	2	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	3	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	4	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	5	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	6	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	7	path
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	8	
+bf0c11f97b7a	bevy_shader	crates/bevy_shader/src/shader_cache.rs	9	
+36a521af6b01	bevy_ecs	crates/bevy_ecs/src/query/iter.rs	0	private
+36a521af6b01	bevy_ecs	crates/bevy_ecs/src/query/iter.rs	1	private
+299ebbb663fa	bevy_ui	crates/bevy_ui/src/focus.rs	0	adds
+299ebbb663fa	bevy_ui	crates/bevy_ui/src/focus.rs	1	lint
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	0	private
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	1	
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	2	
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	3	
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	4	private
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	5	
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	6	
+cb237982bef3	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/mesh.rs	0	private
+a4f36c5acaee	bevy_sprite	crates/bevy_sprite/src/sprite.rs	0	adds
+a4f36c5acaee	bevy_sprite_render	crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs	0	
+a4f36c5acaee	bevy_sprite_render	crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs	1	
+a4f36c5acaee	bevy_sprite_render	crates/bevy_sprite_render/src/sprite_mesh/sprite_mesh_material.rs	2	
+c410852eab43	bevy_image	crates/bevy_image/src/compressed_image_saver/ctt.rs	0	needed
+c410852eab43	bevy_image	crates/bevy_image/src/compressed_image_saver/mod.rs	0	docs
+c410852eab43	bevy_image	crates/bevy_image/src/compressed_image_saver/universal.rs	0	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	0	
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	1	
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	2	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	3	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	4	
+c410852eab43	bevy_image	crates/bevy_image/src/image.rs	5	
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	0	docs
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	1	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	2	
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	3	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	4	needed
+c410852eab43	bevy_image	crates/bevy_image/src/image_loader.rs	5	
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	0	
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	1	private
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	2	
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	3	
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	4	
+c410852eab43	bevy_image	crates/bevy_image/src/image_texture_conversion.rs	5	
+c410852eab43	bevy_image	crates/bevy_image/src/saver.rs	0	
+c410852eab43	bevy_image	crates/bevy_image/src/saver.rs	1	needed
+c410852eab43	bevy_image	crates/bevy_image/src/saver.rs	2	
+c410852eab43	bevy_image	crates/bevy_image/src/saver.rs	3	
+b7d1dc44cf7d	bevy_color	crates/bevy_color/src/lib.rs	0	
+b7d1dc44cf7d	bevy_color	crates/bevy_color/src/lib.rs	1	
+b7d1dc44cf7d	bevy_color	crates/bevy_color/src/lib.rs	2	
+b7d1dc44cf7d	bevy_color	crates/bevy_color/src/okhsla.rs	0	docs
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/schedule/mod.rs	0	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/schedule/mod.rs	1	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/schedule/mod.rs	2	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	0	needed
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	1	place
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	2	place
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	3	needed
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	4	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	5	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	6	
+ab123adc0d95	bevy_ecs	crates/bevy_ecs/src/system/function_system.rs	7	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	0	import
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	1	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	2	import
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	3	adds
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	4	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	5	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	6	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	7	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	8	
+f6b76405fcd9	bevy-settings	crates/bevy_settings/src/lib.rs	9	
+4a21bc8f2178	bevy_text	crates/bevy_text/src/editing.rs	0	
+4a21bc8f2178	bevy_text	crates/bevy_text/src/editing.rs	1	
+4a21bc8f2178	bevy_text	crates/bevy_text/src/editing.rs	2	
+3a9dc4358005	bevy_pbr	crates/bevy_pbr/src/material.rs	0	
+a81a08d443b9	bevy_ui	crates/bevy_ui/src/ui_node.rs	0	needed
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	0	private
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	1	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	2	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	3	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	4	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	5	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	6	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	7	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	8	derive
+181371f198fc	bevy_input	crates/bevy_input/src/gamepad.rs	9	derive
+a849a0fee49e	bevy_ecs	crates/bevy_ecs/src/query/builder.rs	0	needed
+a849a0fee49e	bevy_ecs	crates/bevy_ecs/src/query/builder.rs	1	needed
+a849a0fee49e	bevy_ecs	crates/bevy_ecs/src/query/builder.rs	2	needed
+292586397e1d	bevy_ecs	crates/bevy_ecs/src/world/entity_access/filtered.rs	0	adds
+c13029b8b986	bevy_ecs	crates/bevy_ecs/src/world/entity_access/world_mut.rs	0	private
+c13029b8b986	bevy_ecs	crates/bevy_ecs/src/world/entity_access/world_mut.rs	1	place
+c13029b8b986	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	0	private
+c13029b8b986	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	1	
+c13029b8b986	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	2	place
+1dd146d329a2	bevy_feathers	crates/bevy_feathers/src/controls/number_input.rs	0	
+1dd146d329a2	bevy_feathers	crates/bevy_feathers/src/controls/number_input.rs	1	
+1dd146d329a2	bevy_feathers	crates/bevy_feathers/src/controls/number_input.rs	2	
+1dd146d329a2	bevy_feathers	crates/bevy_feathers/src/controls/number_input.rs	3	
+1dd146d329a2	bevy_feathers	crates/bevy_feathers/src/controls/number_input.rs	4	
+efa17b467683	bevy_render	crates/bevy_render/src/material_bind_groups.rs	0	
+efa17b467683	bevy_render	crates/bevy_render/src/material_bind_groups.rs	1	
+efa17b467683	bevy_render	crates/bevy_render/src/material_bind_groups.rs	2	
+0042a3e4e8c0	bevy_scene	crates/bevy_scene/src/lib.rs	0	
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	0	import
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	1	private
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	2	needed
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	3	needed
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	4	needed
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	5	needed
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	6	private
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	7	
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	8	
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	9	
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	10	
+40713f016512	bevy_feathers	crates/bevy_feathers/src/controls/color_wheel.rs	11	private
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	0	
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	1	group
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	2	group
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	3	needed
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	4	
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	5	
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	6	
+86d8cddcd7d2	bevy_solari	crates/bevy_solari/src/realtime/node.rs	7	
+bc475083c8e5	bevy_ui	crates/bevy_ui/src/layout/mod.rs	0	
+bc475083c8e5	bevy_ui	crates/bevy_ui/src/layout/mod.rs	1	
+bc475083c8e5	bevy_ui	crates/bevy_ui/src/layout/mod.rs	2	
+de1045b1fed6	bevy_anti_alias	crates/bevy_anti_alias/src/dlss/mod.rs	0	
+de1045b1fed6	bevy_anti_alias	crates/bevy_anti_alias/src/dlss/node.rs	0	
+de1045b1fed6	bevy_anti_alias	crates/bevy_anti_alias/src/dlss/node.rs	1	
+5ca8d8c9776b	bevy_solari	crates/bevy_solari/src/realtime/mod.rs	0	docs
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/component/info.rs	0	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/entity/clone_entities.rs	0	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/entity/clone_entities.rs	1	adds
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/entity/clone_entities.rs	2	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/system/commands/entity_command.rs	0	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	0	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	1	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	2	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	3	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	4	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	5	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	6	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	7	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	8	needed
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	9	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	10	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	11	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	12	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	13	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	14	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	15	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	16	
+b73d9d73118a	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	17	
+e32a62a05b55	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	0	private
+e32a62a05b55	bevy_sprite_render	crates/bevy_sprite_render/src/mesh2d/material.rs	1	
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	0	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	1	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	2	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	3	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	4	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	5	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	6	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	7	docs
+2d49374b8dfa	bevy_state	crates/bevy_state/src/state_scoped.rs	8	docs
+2fd40d1719f3	bevy_ui	crates/bevy_ui/src/widget/inline_image.rs	0	needed
+2fd40d1719f3	bevy_ui	crates/bevy_ui/src/widget/inline_image.rs	1	adds
+2fd40d1719f3	bevy_ui	crates/bevy_ui/src/widget/inline_image.rs	2	
+2fd40d1719f3	bevy_ui	crates/bevy_ui/src/widget/inline_image.rs	3	
+2fd40d1719f3	bevy_ui	crates/bevy_ui/src/widget/inline_image.rs	4	
+2fd40d1719f3	bevy_ui_render	crates/bevy_ui_render/src/lib.rs	0	
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/macro_utils.rs	0	needed
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/resolved_scene.rs	0	import
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/resolved_scene.rs	1	adds
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	0	private
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	1	
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	2	needed
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	3	needed
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	4	needed
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	5	
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	6	needed
+7ed2d31ff422	bevy_scene	crates/bevy_scene/src/scene.rs	7	
+09695a8fbcb5	bevy_audio	crates/bevy_audio/src/audio_output.rs	0	private
+09695a8fbcb5	bevy_audio	crates/bevy_audio/src/audio_output.rs	1	
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/command.rs	0	import
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/command.rs	1	adds
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/mod.rs	0	import
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/mod.rs	1	adds
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/mod.rs	2	
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/system/commands/mod.rs	3	
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	0	private
+09695a8fbcb5	bevy_ecs	crates/bevy_ecs/src/world/mod.rs	1	adds
+09695a8fbcb5	bevy_render	crates/bevy_render/src/view/window/screenshot.rs	0	private
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	0	needed
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	1	
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	2	
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	3	needed
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	4	
+09695a8fbcb5	bevy_state	crates/bevy_state/src/state_scoped.rs	5	
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/button.rs	0	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/checkbox.rs	0	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/dialog.rs	0	import
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/dialog.rs	1	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/dialog.rs	2	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/listview.rs	0	import
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/listview.rs	1	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/menu.rs	0	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/menu.rs	1	needed
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/menu.rs	2	needed
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/menu.rs	3	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/radio.rs	0	macro
+c2a9a77477e9	bevy_feathers	crates/bevy_feathers/src/controls/select.rs	0	macro
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	0	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	1	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	2	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	3	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	4	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	5	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	6	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	7	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	10	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	11	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	12	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	13	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	14	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/lib.rs	15	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	0	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	1	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	2	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	3	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	4	
+c2a9a77477e9	bevy_scene	crates/bevy_scene/src/spawn.rs	5	
+fb8e31d30475	bevy_ecs	crates/bevy_ecs/src/query/state.rs	0	private
+fb8e31d30475	bevy_ecs	crates/bevy_ecs/src/query/state.rs	1	needed
+fb8e31d30475	bevy_ecs	crates/bevy_ecs/src/query/state.rs	2	place

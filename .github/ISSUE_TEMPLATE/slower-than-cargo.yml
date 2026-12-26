@@ -1,0 +1,94 @@
+name: Slower than before
+description: A build takes longer with Ravust than with cargo alone.
+title: "Slower: "
+labels: ["slower"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Two cases are expected. The very first build of a project doesn't get faster, and after a change to a public signature, type or macro everything above it is compiled as usual, plus a little extra work. If yours takes much longer than that, or is any other case, please report it.
+
+        Close other programs that use the processor while you measure.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Which build is slower?
+      options:
+        - The first build of a project
+        - A build in a second folder or worktree
+        - After a small edit
+        - After changing branch
+        - Nothing changed
+        - Release build
+        - Tests
+        - The computer is slow after the build has ended
+    validations:
+      required: true
+  - type: textarea
+    id: times
+    attributes:
+      label: 1. Measure both ways
+      description: |
+        This is for an edit. Each way has a folder of its own, so they don't disturb each other. Change the command if you build something else.
+        ```powershell
+        # Once each, not counted
+        cargo build --target-dir target-ravust
+        $env:RAVUST_OFF = '1'; cargo build --target-dir target-plain; Remove-Item Env:RAVUST_OFF
+
+        # Now make your edit, then:
+        Measure-Command { cargo build --target-dir target-ravust | Out-Default }
+        $env:RAVUST_OFF = '1'
+        Measure-Command { cargo build --target-dir target-plain | Out-Default }
+        Remove-Item Env:RAVUST_OFF
+        ```
+        Repeat the second half three times with a new edit each time and write down all the times.
+
+        If you use sccache, `RAVUST_OFF` leaves it on. Please say so.
+      placeholder: |
+        With Ravust: 14 s, 13 s, 14 s
+        Without: 9 s, 9 s, 10 s
+    validations:
+      required: true
+  - type: textarea
+    id: collected
+    attributes:
+      label: 2. Where the time goes
+      description: |
+        Make one more edit, then:
+        ```powershell
+        $report = "..\ravust-report"
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $env:CARGO_TARGET_DIR = "target-ravust"
+        $env:RAVUST_TIMES = "$((Resolve-Path $report).Path)\times.txt"
+        cargo build
+        Remove-Item Env:RAVUST_TIMES
+        ravust why *> "$report\why.txt"
+        ravust status *> "$report\status.txt"
+        Remove-Item Env:CARGO_TARGET_DIR
+        ravust --version *> "$report\versions.txt"
+        rustc -Vv *>> "$report\versions.txt"
+        ```
+        Attach the files from that folder. They can contain names of your crates, folders and user account, so look through them first.
+      placeholder: Drop the files here.
+    validations:
+      required: true
+  - type: textarea
+    id: computer
+    attributes:
+      label: 3. Your computer
+      description: |
+        ```powershell
+        (Get-CimInstance Win32_Processor).Name
+        [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+        Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusSignatureAge
+        ```
+        If you use a virus scanner other than Microsoft Defender, name it. A scanner can hold every new program for seconds.
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      description: A link if it's public. Otherwise the number of crates and roughly what kind of project it is.
+    validations:
+      required: true
