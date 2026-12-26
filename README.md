@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tahakuzgun/ravust/releases/latest"><img src="https://img.shields.io/github/v/release/tahakuzgun/ravust?color=e2552b&label=release" alt="Latest release"></a>
+  <a href="https://crates.io/crates/ravust"><img src="https://img.shields.io/crates/v/ravust?color=e2552b" alt="Version on crates.io"></a>
   <img src="https://img.shields.io/badge/platform-Windows-4a1f16" alt="Windows">
   <img src="https://img.shields.io/badge/rust-stable-4a1f16" alt="Stable Rust">
   <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-4a1f16" alt="MIT or Apache-2.0">
@@ -92,11 +92,11 @@ Seconds with cargo / sccache / **Ravust**. The last line is in GB. Ravust's numb
 | Change a line in a shared crate | n/a | n/a | 17.7 / 22 / **8.8** | 15.0 / 17.3 / **12.9** |
 | Add a line to a shared crate | n/a | n/a | 19.4 / 22 / **11.8** | 15.0 / 17.2 / **12.9** |
 | Build the tests after a change | 5.2 / 5.1 / **3.0** | 10.4 / 10.5 / **1.3** | 10.4 / 10.6 / **5.6** | 5.9 / 5.8 / 5.8 |
-| Build in a second folder | 59 / 26 / **14.7** | 122 / 30 / **4.7** | 126 / 85 / **20** | 616 / 196 / **17.7** |
+| Build in a second folder | 59 / 26 / **14.7** | 123 / 31 / **4.7** | 126 / 85 / **20** | 616 / 196 / **17.7** |
 | First edit in that folder | 7.8 / 7.9 / **5.1** | 11.2 / 11.2 / **2.4** | 19.8 / 62 / **15.0** | 15.0 / 127 / **13.2** |
-| Go back to a branch | 7.7 / 7.7 / **5.0** | 11.3 / 11.1 / **0.9** | 44 / 15.6 / **10.4** | 98 / 9.4 / **5.5** |
-| First build of another branch | 26 / 28 / 26 | 94 / 103 / 98 | 44 / 50 / 45 | 100 / 102 / 100 |
-| Very first build | 59 / 68 / 61 | 122 / 138 / 125 | 126 / 141 / 136 | 616 / 637 / 620 |
+| Go back to a branch | 7.7 / 7.7 / **5.0** | 11.3 / 11.1 / **0.9** | 44 / 15.5 / **10.4** | 98 / 9.4 / **5.5** |
+| First build of another branch | 26 / 28 / 26 | 94 / 102 / 98 | 44 / 50 / 45 | 100 / 102 / 100 |
+| Very first build | 59 / 68 / 61 | 123 / 138 / 125 | 126 / 141 / 136 | 616 / 637 / 620 |
 | First edit after a long build | 7.8 / 7.9 / **5.1** | 11.2 / 11.2 / **2.4** | 9.1 / 9.3 / 8.9 | 5.7 / 5.6 / 5.6 |
 | Size of the build folder, GB | 6.5 / 6.5 / **1.3** | 16.4 / 16.4 / **3.6** | 10.7 / 10.7 / **4.6** | 8.9 / 7.2 / **4.1** |
 
@@ -233,10 +233,10 @@ This version went through these checks before the release:
 
 | What | How much, and the result |
 |:--|:--|
-| **My own tests**<br>Small projects, each with an edit that is hard to get right: macros, generic functions, build scripts, moved folders, stopped builds. | 48 groups with Rust 1.101, 7 of them again with 1.100, 595 test runs<br>**All green** |
+| **My own tests**<br>Small projects, each with an edit that is hard to get right: macros, generic functions, build scripts, moved folders, stopped builds. | 48 groups with Rust 1.101, 31 of them again with 1.100, 856 test runs<br>**All green** |
 | **Two real programs**<br>Random edits in nushell and in a small Bevy game. After each one, the program from Ravust and the one from cargo did the same work. | 16 builds, 308 runs compared<br>**Same output, same exit codes** |
 | **nushell, file by file**<br>Every compiled crate and program of its own, built with and without Ravust. | 685 files<br>**All the same** |
-| **Made-up projects**<br>A script invents projects and edits, many with C++ inside, and compares each result with cargo's. | 325 comparisons in the last exam, more than 10,000 builds in the last days before it<br>**No wrong program** |
+| **Made-up projects**<br>A script invents projects and edits, many with C++ inside, and compares each result with cargo's. | 502 comparisons in the last exam, more than 10,000 builds in the last days before it<br>**No wrong program** |
 
 <details>
 <summary><b>What these tests look for, and what I measured</b></summary>
@@ -270,7 +270,7 @@ If sccache is set up in cargo's configuration, `ravust setup` finds it and keeps
 
 ## <img src="assets/icons/road.svg" width="34" align="top" alt=""> Roadmap
 
-What works already, what I'm working on, and what comes after it in the order I want to do it. I don't promise dates.
+What works already, what I'm working on, and what comes after it in the order I want to do it. I don't promise dates. The [roadmap issue](https://github.com/tahakuzgun/ravust/issues/20) links each step and every known fault.
 
 <p align="center">
   <picture>
@@ -310,7 +310,7 @@ What works already, what I'm working on, and what comes after it in the order I 
 You need Windows and stable Rust with the MSVC toolchain. If you'd rather not compile it, take the program from the [latest release](https://github.com/tahakuzgun/ravust/releases/latest).
 
 ```powershell
-cargo install --locked --git https://github.com/tahakuzgun/ravust ravust
+cargo install ravust
 ravust setup
 ```
 
@@ -322,7 +322,7 @@ Copy this into Claude Code, Cursor, Copilot or whatever you use, inside your Rus
 Install Ravust for me and tell me what it does for this project. It shortens Rust builds on Windows: https://github.com/tahakuzgun/ravust
 
 1. Read its README. Check that I have Windows and stable Rust with the MSVC toolchain. If not, stop and tell me.
-2. Run `cargo install --locked --git https://github.com/tahakuzgun/ravust ravust`, then `ravust setup`.
+2. Run `cargo install ravust`, then `ravust setup`.
 3. Measure it here: build once, change one line, build again and note the time. Do it twice. Then do the same with the environment variable RAVUST_OFF=1, which leaves everything to cargo. Undo your edits.
 4. Show me the times side by side, also if Ravust was slower. `ravust why` says what was compiled and why.
 5. If it doesn't help me, offer to remove it with `ravust uninstall`.
@@ -432,7 +432,7 @@ A plain summary. The same text and the whole table are in [llms.txt](llms.txt), 
 - **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. It has no Linux or macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
 - **How it stays correct:** When it isn't sure, it compiles. Development builds are compared with cargo's own results.
 - **How it relates to sccache:** They work together. sccache stores compiled dependencies, also for teams. Ravust works on the whole build on one computer: the crates above an edit, the linker and the build folder.
-- **How to use it:** `cargo install --locked --git https://github.com/tahakuzgun/ravust ravust`, `ravust setup` once, then `cargo build` as before.
+- **How to use it:** `cargo install ravust`, `ravust setup` once, then `cargo build` as before.
 - **Status:** First version, for Windows.
 
 If Ravust saves you some waiting, a star helps other people find it.

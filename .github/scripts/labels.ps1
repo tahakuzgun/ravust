@@ -7,6 +7,18 @@ $labels = @(
     @('slower', 'fbca04', 'Takes longer than with cargo alone'),
     @('idea', 'a2eeef', 'Something Ravust could do, or do better'),
     @('documentation', '0075ca', 'Only texts'),
+    @('performance', '1d76db', 'Shorter builds or less disk space'),
+    @('tests', 'bfd4f2', 'The tests and what runs on GitHub'),
+    @('release', '0e8a16', 'How a version is made and published'),
+    @('raven-engine', '5319e7', 'Came up while working on Raven, my engine'),
+    # Which part of Ravust it is about.
+    @('A-linking', 'c2e0c6', 'Linking, and dependencies linked once'),
+    @('A-store', 'c2e0c6', 'The store that all folders share'),
+    @('A-crates-above', 'c2e0c6', 'Which crates stay after an edit'),
+    @('A-macros', 'c2e0c6', 'Procedural macros and build scripts'),
+    @('A-check', 'c2e0c6', 'cargo check and clippy'),
+    @('A-commands', 'c2e0c6', 'setup, why, status and the other commands'),
+    @('A-platforms', 'c2e0c6', 'Linux, macOS and other targets'),
     # Made by machines.
     @('nightly', '5319e7', 'Opened by the nightly run when something is red'),
     @('dependencies', 'c5def5', 'New versions of crates or actions, from Dependabot'),
