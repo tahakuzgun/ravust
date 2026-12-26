@@ -1,7 +1,8 @@
 name: release
 
 # Started by hand, on main, with the version that stands in Cargo.toml. It runs every suite, builds the program and leaves a DRAFT with the zip and
-# its checksum. Nobody else sees the draft before "Publish release" is pressed, and the tag is made only then.
+# its checksum. The zip is attested: GitHub shows which commit and which run made it. Nobody else sees the draft before "Publish release" is
+# pressed, and the tag is made only then.
 #
 # crates.io is not touched. A version there can't be taken back, only yanked, so that step stays by hand, after a look at the draft:
 #   cargo publish --dry-run -p ravust-os      then the same without --dry-run
@@ -60,44 +61,8 @@ jobs:
       parts: '["1/5", "2/5", "3/5", "4/5", "5/5"]'
 
   build:
-    name: build and pack
     needs: version
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      RUSTUP_TOOLCHAIN: "1.101.0"
-      VERSION: ${{ inputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Rust
-        shell: bash
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-      - name: Build
-        run: cargo build --release --locked
-      - name: Compare programs, with exactly this file
-        shell: bash
-        run: |
-          python -X utf8 .github/scripts/ci.py compare --tool target/release/ravust.exe
-          python -X utf8 .github/scripts/ci.py audit mini2 20 --limit 30 --tool target/release/ravust.exe
-      - name: Pack
-        shell: pwsh
-        run: |
-          $name = "ravust-$env:VERSION-x86_64-pc-windows-msvc"
-          New-Item -ItemType Directory "pack/$name", out | Out-Null
-          python -X utf8 .github/scripts/ci.py licenses "pack/$name/LICENSES-OF-CRATES.txt"
-          if ($LASTEXITCODE) { exit 1 }
-          Copy-Item target/release/ravust.exe, README.md, CHANGELOG.md, LICENSE-MIT, LICENSE-APACHE "pack/$name"
-          Compress-Archive "pack/$name" "out/$name.zip"
-          $sum = (Get-FileHash "out/$name.zip" -Algorithm SHA256).Hash.ToLower()
-          [IO.File]::WriteAllText("$PWD/out/$name.zip.sha256", "$sum  $name.zip`n")
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: files
-          path: out/
-          if-no-files-found: error
-          overwrite: true
+    uses: ./.github/workflows/files.yml
 
   # The only job that may write. It builds nothing and runs nothing of the repository.
   draft:
@@ -107,6 +72,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # the draft
+      id-token: write # signs the attestation as this run
+      attestations: write # keeps it in this repository
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -116,16 +83,21 @@ jobs:
         with:
           name: files
           path: files
+      - name: Compare the checksum
+        run: cd files && sha256sum --check ./*.sha256
+      - name: Attest the zip, so that everybody can see which commit and which run made it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/*.zip
       - name: Make the draft
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd files && sha256sum --check ./*.sha256)
           gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Ravust $VERSION" --notes-file notes/notes.md
           {
             echo "The draft is on the releases page. By hand:"
-            echo "1. Download the zip, compare its checksum and try it on a project."
+            echo "1. Download the zip, run \`gh attestation verify <zip> --repo $GITHUB_REPOSITORY\` and try the program on a project."
             echo "2. Press \"Publish release\". This makes the tag v$VERSION."
             echo "3. Publish to crates.io, ravust-os first, then ravust. The commands are at the top of release.yml."
           } >> "$GITHUB_STEP_SUMMARY"
