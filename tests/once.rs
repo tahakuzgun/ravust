@@ -417,8 +417,18 @@ fn main() {
 /// The own part of a large project takes longer than to patch a program in one piece. Then the first edit is linked in two parts, what the linker needs to patch is made in the quiet, and the next edits are
 /// patched, as long as that is quicker.
 #[test]
-fn a_large_project_is_linked_in_place_after_the_first_edit() {
-    let mut p = Place::new("large", DEP, MAIN);
+fn a_large_project_is_linked_in_place_after_the_first_edit() { large("large", false); }
+
+/// Git tells that nobody changed the branch, so the notes about the program rest (`docs/rest.md`) and the program that was patched last stays where it was. A link in two parts in between takes nothing away
+/// from it, and the next edit can be patched at once.
+#[test]
+fn a_large_project_with_git_is_linked_in_place_after_the_first_edit() { large("large-git", true); }
+
+/// `git`: does it tell of branches? The folder has its own, because the repository around the tests would answer, too.
+fn large(name: &str, git: bool) {
+    let mut p = Place::new(name, DEP, MAIN);
+    p.write("first/.git/HEAD", "ref: refs/heads/main\n");
+    if git { p.write("first/.git/logs/HEAD", &format!("{} {} A <a> 1 +0000\tcommit (initial): one\n", "0".repeat(40), "1".repeat(40))); }
     // Not `RAVUST_ONCE=1`, which asks for two parts always. The notes say that the link is long.
     p.small_too = false;
     p.both("first", &["run"], "first");
@@ -456,7 +466,7 @@ fn a_large_project_is_linked_in_place_after_the_first_edit() {
     took(5000, "[6000]");
     edit(5, true);
     took(5000, "[300]");
-    edit(6, true);
+    edit(6, !git);
     p.quiet();
     took(5000, "[300]");
     edit(7, false);

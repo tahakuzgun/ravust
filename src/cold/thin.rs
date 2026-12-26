@@ -127,9 +127,7 @@ mod tests {
     /// What is taken and what not, and that nothing but the room on the disk is another one afterwards.
     #[test]
     fn only_what_the_compiler_made_and_nobody_works_on() {
-        let profile = std::env::temp_dir().join(format!("{}-thin-{}", crate::name::NAME, std::process::id()));
-        let _ = fs::remove_dir_all(&profile);
-        if !super::super::pack::can_press(&profile) { return; }
+        let Some(profile) = super::super::pack::folder_to_press("thin") else { return };
         let text = b"the same words over and over ".repeat(120_000);
         let yes = ["deps/libserde-1.rlib", "deps/libserde-1.rmeta", "deps/run_script-3.pdb", "incremental/other-2/s-1/dep-graph.bin", "incremental/other-2/s-1/a.o", ".ravust/other-2/first.rlib", ".ravust/versions/other-2@1-2-3/objects/a.o", "build/serde/11/out/libserde.rlib", "deps/app_two-5.pdb"];
         let no = ["deps/app-4.exe", "deps/app-4.pdb", "build/app/44/out/app.pdb", ".ravust/app-4/inplace/app.pdb", "deps/data.txt", "output.bin"].map(|f| f.replace(".ravust", crate::name::FOLDER));

@@ -296,23 +296,32 @@ pub fn compact(files: &[PathBuf]) -> Option<Command> {
 #[cfg(not(windows))]
 pub fn compact(_: &[PathBuf]) -> Option<Command> { None }
 
-/// Not every drive can hold compressed files, and there is nothing to test on one that can't. What Windows' tool says goes past the test runner, which shows nothing of a test that is good.
+/// A folder for a test of compressed files. Not every drive can hold them, so there are two to choose from. What Windows' tool says goes past the test runner, which shows nothing of a test that is good.
 #[cfg(all(test, windows))]
 #[allow(clippy::unwrap_used)]
-pub fn can_press(dir: &Path) -> bool {
-    use std::io::Write;
-    let (file, text) = (dir.join("probe"), b"the same words over and over ".repeat(9000));
-    fs::create_dir_all(dir).unwrap();
-    fs::write(&file, &text).unwrap();
-    let said = compact(std::slice::from_ref(&file)).unwrap().stdout(Stdio::piped()).stderr(Stdio::piped()).output().unwrap();
-    let small = ravust_os::size_on_disk(&file).unwrap() < text.len() as u64 / 2;
-    fs::remove_file(&file).unwrap();
-    if !small {
-        let drive = Command::new("fsutil").args(["fsinfo", "volumeinfo"]).arg(&dir.to_str().unwrap()[..3]).output().unwrap();
-        let text = |b: &[u8]| String::from_utf8_lossy(b).split_whitespace().collect::<Vec<_>>().join(" ");
-        writeln!(std::io::stderr(), "NOT TESTED, {} compresses nothing. compact.exe, {}: {} {} The drive: {}", dir.display(), said.status, text(&said.stdout), text(&said.stderr), text(&drive.stdout)).unwrap();
+pub fn folder_to_press(name: &str) -> Option<PathBuf> {
+    let mut said = String::new();
+    let found = [std::env::temp_dir(), PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp")].into_iter().map(|d| d.join(format!("{}-{name}-{}", crate::name::NAME, std::process::id()))).find(|dir| {
+        let (file, text) = (dir.join("probe"), b"the same words over and over ".repeat(9000));
+        let _ = fs::remove_dir_all(dir);
+        fs::create_dir_all(dir).unwrap();
+        fs::write(&file, &text).unwrap();
+        let o = compact(std::slice::from_ref(&file)).unwrap().stdout(Stdio::piped()).stderr(Stdio::piped()).output().unwrap();
+        let small = ravust_os::size_on_disk(&file).unwrap() < text.len() as u64 / 2;
+        fs::remove_file(&file).unwrap();
+        if small { return true; }
+        fs::remove_dir_all(dir).unwrap();
+        let ask = format!("Get-Volume -FilePath '{}' | Format-List DriveLetter,FileSystem,FileSystemType,DriveType", dir.parent().unwrap().display());
+        let drive = Command::new("powershell").args(["-NoProfile", "-Command", &ask]).stdin(Stdio::null()).output().unwrap();
+        let words = |b: &[u8]| String::from_utf8_lossy(b).split_whitespace().collect::<Vec<_>>().join(" ");
+        said += &format!(" {} compresses nothing. compact.exe: {} {} The drive: {} {}", dir.display(), words(&o.stdout), words(&o.stderr), words(&drive.stdout), words(&drive.stderr));
+        false
+    });
+    if !said.is_empty() {
+        let what = found.as_ref().map_or_else(|| "NOT TESTED".to_owned(), |d| format!("TESTED ELSEWHERE, in {}", d.display()));
+        std::io::Write::write_all(&mut std::io::stderr(), format!("{what}:{said}\n").as_bytes()).unwrap();
     }
-    small
+    found
 }
 
 fn press(files: &[PathBuf]) { if let Some(mut c) = compact(files) { let _ = low(&mut c).status(); } }
@@ -324,8 +333,7 @@ mod tests {
 
     #[test]
     fn earlier_states_of_a_crate() {
-        let profile = std::env::temp_dir().join(format!("{}-states-{}", crate::name::NAME, std::process::id()));
-        if !can_press(&profile) { return; }
+        let Some(profile) = folder_to_press("states") else { return };
         let all = profile.join(crate::name::FOLDER).join(crate::versions::FOLDER);
         let text = b"the same words over and over ".repeat(9000);
         for (state, minutes) in [("a@1-2-3", 11), ("b@1-2-3", 1)] {
