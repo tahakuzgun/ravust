@@ -10,8 +10,9 @@ pub struct Place { pub root: PathBuf }
 
 impl Place {
     /// Two projects that use the same package.
-    pub fn new(name: &str) -> Self {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("store-{name}"));
+    pub fn new(name: &str) -> Self { Self::below(Path::new(env!("CARGO_TARGET_TMPDIR")), name) }
+    pub fn below(top: &Path, name: &str) -> Self {
+        let root = top.join(format!("store-{name}"));
         let _ = fs::remove_dir_all(&root);
         let p = Self { root };
         // Large enough for the work to be worth it (16 MB, `WORTH` in `cold/pack.rs`): 18.6 MB with rustc 1.101, whose metadata is smaller, 21 with 1.100.
@@ -65,6 +66,12 @@ impl Place {
         all
     }
     pub fn is_working(&self) -> bool { fs::read_dir(self.temp()).unwrap().map(|e| e.unwrap().path()).find(|f| f.file_name().unwrap().to_string_lossy().starts_with("ravust-worker-")).is_some_and(|f| fs::File::options().write(true).open(f).unwrap().try_lock().is_err()) }
+    /// Until the process beside the build has taken up its work. It gets only the time that nobody else wants, so on a full computer the build can be over before it has begun. It holds its file first and
+    /// then takes the mark away.
+    pub fn begun(&self) {
+        let begun = Instant::now();
+        while self.store().join("new").is_file() && !self.is_working() { assert!(begun.elapsed() < Duration::from_secs(60), "it never begins"); std::thread::sleep(Duration::from_millis(20)); }
+    }
     /// Until the process beside the build has ended.
     pub fn rest(&self) {
         let begun = Instant::now();

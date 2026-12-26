@@ -180,6 +180,8 @@ fn a_program_with_a_macro_after_git_wrote_all_anew() {
         p.write("../packages/mac/src/lib.rs", MACRO);
         p.env.push(("RAVUST_COLD_PACKAGES", p.root.parent().unwrap().join("packages").to_str().unwrap().to_owned()));
         // Git's own log says that it was no edit. Without it a program with crates below keeps its notes at every edit (`rest.rs`).
+        // The folder is there in any case and holds nothing at first: the repository around the tests would answer, too.
+        fs::create_dir_all(p.root.join(".git")).unwrap();
         let (at, log) = (std::cell::Cell::new(0), std::cell::RefCell::new(String::new()));
         let git = |v: u32| {
             if logged && at.replace(v) != v { log.borrow_mut().push_str(&format!("{} {v} A <a> 1 +0000\tcheckout: moving from here to {v}\n", 3 - v)); p.write(".git/logs/HEAD", &log.borrow()); }

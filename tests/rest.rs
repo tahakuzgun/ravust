@@ -380,6 +380,8 @@ fn an_edit_never_waits_for_the_next_one() {
 #[test]
 fn the_first_edit_on_an_earlier_branch_is_linked_in_place() {
     let p = Project::new("rest-back");
+    // Nobody tells of branches here. The repository around the tests would say that all of this is one.
+    fs::create_dir_all(p.root.join(".git")).unwrap();
     let low = |n: u32| format!("pub fn n() -> u32 {{ {n} }}\n{}", (0..n).map(|i| format!("pub mod m{i} {{ #[inline(never)] pub fn f() -> String {{ format!(\"{{}}\", {n} + {i}) }} }}\n")).collect::<String>());
     let main = |l: u32, m: u32| format!("mod own {{ pub fn f(x: u32) -> String {{ format!(\"{{x}} {m}\") }} }}\nfn main() {{ println!(\"{{}} {{}} {{}}\", low::n(), own::f({m}), {}); }}\n", (0..l).map(|i| format!("low::m{i}::f().len()")).collect::<Vec<_>>().join(" + "));
     p.write("low/Cargo.toml", "[package]\nname = \"low\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");

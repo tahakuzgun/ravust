@@ -2,6 +2,8 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod pressed;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,8 +11,9 @@ use std::process::Command;
 struct Project { root: PathBuf }
 
 impl Project {
-    fn new(name: &str) -> Self {
-        let p = Self { root: Path::new(env!("CARGO_TARGET_TMPDIR")).join(name) };
+    fn new(name: &str) -> Self { Self::below(Path::new(env!("CARGO_TARGET_TMPDIR")), name) }
+    fn below(top: &Path, name: &str) -> Self {
+        let p = Self { root: top.join(name) };
         let _ = fs::remove_dir_all(&p.root);
         p.write("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nlow = { path = \"low\" }\n[workspace]\n");
         p.write("low/Cargo.toml", "[package]\nname = \"low\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
@@ -142,7 +145,8 @@ fn a_library_that_changes_while_the_linker_works() {
 /// needs no linker.
 #[test]
 fn a_library_that_only_looks_changed() {
-    let p = Project::new("same-look");
+    let Some(top) = pressed::folder("look") else { return };
+    let p = Project::below(&top, "same-look");
     p.write("low/src/lib.rs", "pub fn n() -> u32 { 1 }\n");
     p.write("extra.rs", "#![no_std]\n#[unsafe(no_mangle)] pub extern \"C\" fn extra() -> u32 { 100 }\n");
     fs::create_dir_all(p.root.join("libs")).unwrap();
@@ -160,6 +164,8 @@ fn a_library_that_only_looks_changed() {
     fs::hard_link(p.root.join("libs/extra.lib"), p.root.join("second-name")).unwrap();
     let small = Command::new("compact").args(["/c", "/a", "/exe:xpress16k"]).arg(p.root.join("libs/extra.lib")).stdout(std::process::Stdio::null()).status();
     assert!(small.unwrap().success());
+    let library = p.root.join("libs/extra.lib");
+    assert!(ravust_os::size_on_disk(&library).unwrap() < fs::metadata(&library).unwrap().len(), "it is not compressed");
     assert_eq!([branch(1), branch(2)], [0, 0]);
 }
 
