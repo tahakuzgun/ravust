@@ -13,8 +13,9 @@ pub fn toml(name: &str, on: &[&str], more: &str) -> String {
 
 impl Project {
     /// `base`, `middle` which uses it, and the program. `files` come on top of that or in place of it.
-    pub fn new(name: &str, folder: &str, base: &str, middle: &str, files: &[(&str, &str)]) -> Self {
-        let top = Path::new(env!("CARGO_TARGET_TMPDIR")).join("small").join(name);
+    pub fn new(name: &str, folder: &str, base: &str, middle: &str, files: &[(&str, &str)]) -> Self { Self::below(Path::new(env!("CARGO_TARGET_TMPDIR")), name, folder, base, middle, files) }
+    pub fn below(top: &Path, name: &str, folder: &str, base: &str, middle: &str, files: &[(&str, &str)]) -> Self {
+        let top = top.join("small").join(name);
         let p = Self { root: top.join(folder), store: top.join("store"), env: Vec::new() };
         if folder == "a" { let _ = fs::remove_dir_all(&top); }
         p.write("Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"with\", \"without\"]\n");

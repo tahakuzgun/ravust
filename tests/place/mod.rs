@@ -10,8 +10,9 @@ pub struct Place { pub root: PathBuf }
 
 impl Place {
     /// Two projects that use the same package.
-    pub fn new(name: &str) -> Self {
-        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("store-{name}"));
+    pub fn new(name: &str) -> Self { Self::below(Path::new(env!("CARGO_TARGET_TMPDIR")), name) }
+    pub fn below(top: &Path, name: &str) -> Self {
+        let root = top.join(format!("store-{name}"));
         let _ = fs::remove_dir_all(&root);
         let p = Self { root };
         // Large enough for the work to be worth it (16 MB, `WORTH` in `cold/pack.rs`): 18.6 MB with rustc 1.101, whose metadata is smaller, 21 with 1.100.

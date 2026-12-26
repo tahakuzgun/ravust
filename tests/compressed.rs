@@ -1,6 +1,7 @@
 //! Earlier states of a crate are compressed after a build, and come back as they were.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 #![cfg(windows)]
+mod pressed;
 #[allow(dead_code)]
 mod small;
 
@@ -14,9 +15,10 @@ fn below(d: PathBuf) -> Vec<PathBuf> { fs::read_dir(d).into_iter().flatten().map
 
 #[test]
 fn a_compressed_state_comes_back() {
+    let Some(top) = pressed::folder("states") else { return };
     let many: String = (0..800).map(|i| format!("#[derive(Debug, Clone, PartialEq, Default)] pub struct S{i} {{ pub a: u32, pub b: Option<String> }}\n")).collect();
     let text = |n: &str| format!("{many}pub fn number() -> u32 {{ {n} }}\npub fn words<T: std::fmt::Debug>(t: T) -> String {{ format!(\"{{t:?}} {n}\") }}\n#[inline] pub fn quick() -> u32 {{ {n} }}\n");
-    let p = Project::new("compressed", "a", &text("1"), "pub fn show() -> String { format!(\"{} {} {} {:?}\", base::number(), base::words(1u8), base::quick(), base::S7::default()) }\n", &[]);
+    let p = Project::below(&top, "compressed", "a", &text("1"), "pub fn show() -> String { format!(\"{} {} {} {:?}\", base::number(), base::words(1u8), base::quick(), base::S7::default()) }\n", &[]);
     let mut bad = Vec::new();
     p.says("1 1 1 1 S7 { a: 0, b: None }", &mut bad, "first");
     for n in ["2", "3"] { p.write("base/src/lib.rs", &text(n)); p.says(&format!("{n} 1 {n} {n} S7 {{ a: 0, b: None }}"), &mut bad, n); }

@@ -3,6 +3,7 @@
 #![cfg(windows)]
 
 mod place;
+mod pressed;
 
 use std::fs;
 use place::Place;
@@ -11,7 +12,8 @@ use std::time::Duration;
 
 #[test]
 fn compressed_after_the_build_and_still_the_same_file() {
-    let p = Place::new("compressed");
+    let Some(top) = pressed::folder("store") else { return };
+    let p = Place::below(&top, "compressed");
     assert_eq!(p.build("first", &[]).0, "from the package");
     // Everything cargo said was read to its end here, so the process beside it does not hold cargo's streams.
     assert!(p.is_working(), "it waits for the end of the build and is no part of it");
