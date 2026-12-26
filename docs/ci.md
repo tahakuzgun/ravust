@@ -35,6 +35,7 @@ These variables are useful on a server:
 |---|---|
 | `RAVUST_COLD_DIR` | Puts the store into another folder |
 | `RAVUST_COLD_GB=5` | Sets the limit of the store for this environment, in GB |
+| `CARGO_INCREMENTAL=1` | Cargo leaves incremental compilation off when `CI` is set. Ravust can then share crates between folders, but it can't keep the ones above an edit. This switches it on again |
 | `RAVUST_COLD_PACK=0` | Starts no work after the build, so no process is left when the job ends |
 
 `RAVUST_COLD_PACK=0` also leaves out what makes the next edit short. That's fine when nobody edits there.

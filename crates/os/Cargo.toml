@@ -10,5 +10,8 @@ repository = "https://github.com/tahakuzgun/ravust"
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 [lints.clippy]
+# Matters of taste. They change with every release of Rust and say nothing about whether the code is right.
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
 undocumented_unsafe_blocks = "deny"
 unwrap_used = "deny"

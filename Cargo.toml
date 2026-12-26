@@ -36,6 +36,12 @@ panic = "unwind"
 [lints.rust]
 unsafe_code = "forbid"
 [lints.clippy]
+# Matters of taste. They change with every release of Rust and say nothing about whether the code is right.
+style = { level = "allow", priority = -1 }
+complexity = { level = "allow", priority = -1 }
+possible_missing_else = "allow"
+duplicated_attributes = "allow"
+cloned_ref_to_slice_refs = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

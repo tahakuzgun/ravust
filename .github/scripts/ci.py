@@ -12,6 +12,9 @@
 The exit code is 1 when something is wrong. Nothing here changes a setting of cargo or touches the store you use every day."""
 import argparse, glob, json, os, re, shutil, subprocess, sys, time
 
+# With `CI` set, cargo leaves incremental compilation off. The suites are about somebody who edits at a desk, where it is on.
+os.environ.pop('CI', None)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 WORK = os.path.join(os.environ.get('RUNNER_TEMP') or os.path.join(REPO, 'target'), 'ci')
