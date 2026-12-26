@@ -135,6 +135,31 @@ fn two_packages_with_the_same_file_of_windows() {
     p.end();
 }
 
+/// The program loads the image with functions of Windows. When a generic function of a package calls them, the project has a copy of it, and the image has places for what it calls. Those are of
+/// no use before the image is there (issue 26).
+#[test]
+fn a_project_that_calls_what_loads_the_image() {
+    let mut p = Place::new("loads");
+    p.package("dep", r#"#[link(name = "kernel32", kind = "raw-dylib")] unsafe extern "system" {
+    fn LoadLibraryExW(n: *const u16, f: isize, how: u32) -> isize; fn GetStdHandle(n: u32) -> isize; fn WriteFile(h: isize, b: *const u8, n: u32, done: *mut u32, o: usize) -> i32;
+    fn FatalAppExitW(a: u32, t: *const u16); fn ExitProcess(c: u32) -> !;
+}
+pub fn all<T: AsRef<str>>(name: T) -> bool { unsafe {
+    let (name, mut done): (Vec<u16>, _) = (name.as_ref().encode_utf16().chain([0]).collect(), 0);
+    if std::env::args().count() == 7 { FatalAppExitW(0, name.as_ptr()); ExitProcess(3) }
+    LoadLibraryExW(name.as_ptr(), 0, 0) != 0 && WriteFile(GetStdHandle(-11i32 as u32), b"said ".as_ptr(), 5, &raw mut done, 0) != 0 && done == 5
+} }
+pub fn theirs() -> bool { all(String::from("kernel32.dll")) }
+"#, "");
+    let main = |word: &str| format!("fn main() {{ println!(\"{word} {{}} {{}}\", dep::theirs(), dep::all(\"kernel32.dll\")); }}\n");
+    p.app("first", &["dep"], &main("X"));
+    p.both("first", &[], "first");
+    p.quiet();
+    p.write("first/src/main.rs", &main("Y"));
+    if !p.both("first", &[], "edited") { p.bad.push("no image serves it".into()); }
+    p.end();
+}
+
 /// Two DLLs whose names differ only after the dot have tables of the same name, and the linker takes those of the first.
 #[test]
 fn two_files_of_windows_with_almost_one_name() {

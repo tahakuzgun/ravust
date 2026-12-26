@@ -625,7 +625,7 @@ fn attempt(program: &str, args: &[String], dir: &Path, cwd: Option<&Path>, env: 
         if let Some(n) = is_twice(&c, &asked, &inner) { return Err(format!("the project and a package use the C library {n}, and each part would have its own")); }
     }
     wants.sort_unstable();
-    let found: Vec<(&str, u32)> = wants.iter().filter(|n| !stand_ins.iter().any(|s| s.names.contains(*n))).filter_map(|n| Some((n.as_str(), names.find(n)?))).collect();
+    let found: Vec<(&str, u32)> = wants.iter().filter(|n| !coff::BEFORE.contains(&n.as_str()) && !stand_ins.iter().any(|s| s.names.contains(*n))).filter_map(|n| Some((n.as_str(), names.find(n)?))).collect();
     let work = dir.join("once");
     fs::create_dir_all(&work).and_then(|()| fs::write(work.join("places.obj"), coff::places(&found))).map_err(|e| e.to_string())?;
     let mut a: Vec<String> = ["/NOLOGO", "/FIXED", "/DYNAMICBASE:NO", "/HIGHENTROPYVA:NO", "/OPT:NOREF,NOICF", "/DEBUG"].map(str::to_owned).to_vec();

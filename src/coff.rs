@@ -310,6 +310,9 @@ pub fn places(names: &[(&str, u32)]) -> Vec<u8> {
 /// Where a program begins that has its packages in an image of its own ([`start`]).
 pub const START: &str = concat!(name!(), "_start");
 
+/// What [`start`] calls before the image is there. The image may have places for the same functions, and a program must not take those: they are of no use until it is loaded.
+pub const BEFORE: [&str; 5] = ["__imp_LoadLibraryExW", "__imp_GetStdHandle", "__imp_WriteFile", "__imp_FatalAppExitW", "__imp_ExitProcess"];
+
 /// An object with [`START`]: it loads the image, first the one beside the program and then `file`, and goes on to `next`, where the program begins otherwise. Windows could load the image
 /// itself, but it looks only beside the program or only in one place, and then a program that was copied does not start, or none does when the store is gone. Without the image it says so and
 /// ends with the code that Windows has for a missing library. A program with no place for words shows them in a window. `told`: the C runtime is in the image ([`door`]) and has to be told where
@@ -320,7 +323,8 @@ pub fn start(name: &str, file: &str, next: &str, told: &[(&'static str, &'static
     let texts = [wide(name), wide(file), say.clone().into_bytes(), wide(&say)];
     let (mut data, mut at) = (Vec::new(), Vec::new());
     for t in texts { at.push(u32::try_from(data.len()).unwrap_or_default()); data.extend(t); data.resize(data.len().next_multiple_of(8), 0); }
-    let mut names = vec![START, "", "__imp_LoadLibraryExW", "__imp_GetStdHandle", "__imp_WriteFile", "__imp_FatalAppExitW", "__imp_ExitProcess", next, ""];
+    let [load, handle, write, exit_with, exit] = BEFORE;
+    let mut names = vec![START, "", load, handle, write, exit_with, exit, next, ""];
     names.extend(told.iter().flat_map(|t| [t.0, t.1]));
     let (mut code, mut places): (Vec<u8>, Vec<(u32, u32, u16)>) = Default::default();
     // The place of a name, counted from the end of the instruction (`REL32`). In `.rdata` it stands with what has to be added.
