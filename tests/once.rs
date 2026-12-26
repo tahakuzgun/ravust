@@ -425,13 +425,18 @@ fn a_large_project_is_linked_in_place_after_the_first_edit() {
     let state = fs::read_dir(p.root.join("first/with/debug/.ravust")).unwrap().map(|e| e.unwrap().path()).find(|d| d.file_name().unwrap().to_string_lossy().starts_with("app-")).unwrap();
     let links = || fs::read_to_string(state.join("links.json")).unwrap();
     let took = |split: u32, place: &str| { let mut l: serde_json::Value = serde_json::from_str(&links()).unwrap(); l["split"] = split.into(); l["plain"] = 5000.into(); l["before"] = 5000.into(); l["place"] = serde_json::from_str(place).unwrap(); fs::write(state.join("links.json"), l.to_string()).unwrap(); };
+    // What the linker can patch, for whoever has to find out why an edit went the other way.
+    let there = || fs::read_dir(state.join("inplace")).into_iter().flatten().chain(fs::read_dir(&state).unwrap()).map(|e| e.unwrap()).filter(|e| e.path().is_file()).map(|e| { let m = fs::metadata(e.path()).unwrap(); format!("{} {} {:?}{}\n", e.path().strip_prefix(&state).unwrap().display(), m.len(), m.modified().unwrap(), if e.file_name() == "made" { fs::read_to_string(e.path()).unwrap() } else { String::new() }) }).collect::<String>();
+    let mut seen = String::new();
     let mut last = "println!(\"own".to_owned();
     let mut edit = |n: u32, split: bool| {
+        seen += &format!("before edit {n}: {}\n{}", links(), there());
         let new = format!("println!(\"{n} own");
         p.change("first/src/main.rs", &last, &new);
         last = new;
         let (said, log) = p.both("first", &["run"], &format!("edit {n}"));
-        assert!(said.contains(&format!("{n} own")) && p.is_split("first", "app.exe") == split, "edit {n}: {log}\n{}", links());
+        assert!(said.contains(&format!("{n} own")) && p.is_split("first", "app.exe") == split, "edit {n}: {log}\n{}\n{}{seen}", links(), there());
+        seen += &format!("after edit {n}: {}\n{}\n", links(), fs::read_to_string(p.root.join("log")).unwrap_or_default());
     };
     took(0, "[]");
     edit(0, false);
@@ -455,6 +460,7 @@ fn a_large_project_is_linked_in_place_after_the_first_edit() {
     p.quiet();
     took(5000, "[300]");
     edit(7, false);
+    println!("{seen}");
 }
 
 /// A crate from a folder in the place of a package (`[patch]`), as people do who repair one. It is a crate of the project, and packages stand above it. It goes with them, and so does the one below it.

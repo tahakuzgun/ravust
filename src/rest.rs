@@ -263,7 +263,7 @@ mod tests {
         assert!(n.lie_down(&dir, &first, true));
         assert!(Notes::load(&dir).rest(&dir));
         n.built(&dir, vec![name.clone()]);
-        write("the third text");
+        write("the third text, of another length");
         assert!(Notes::load(&dir).rest(&dir));
         write("first");
         let mut n = Notes::load(&dir);

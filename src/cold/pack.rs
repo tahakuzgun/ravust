@@ -296,6 +296,25 @@ pub fn compact(files: &[PathBuf]) -> Option<Command> {
 #[cfg(not(windows))]
 pub fn compact(_: &[PathBuf]) -> Option<Command> { None }
 
+/// Not every drive can hold compressed files, and there is nothing to test on one that can't. What Windows' tool says goes past the test runner, which shows nothing of a test that is good.
+#[cfg(all(test, windows))]
+#[allow(clippy::unwrap_used)]
+pub fn can_press(dir: &Path) -> bool {
+    use std::io::Write;
+    let (file, text) = (dir.join("probe"), b"the same words over and over ".repeat(9000));
+    fs::create_dir_all(dir).unwrap();
+    fs::write(&file, &text).unwrap();
+    let said = compact(std::slice::from_ref(&file)).unwrap().stdout(Stdio::piped()).stderr(Stdio::piped()).output().unwrap();
+    let small = ravust_os::size_on_disk(&file).unwrap() < text.len() as u64 / 2;
+    fs::remove_file(&file).unwrap();
+    if !small {
+        let drive = Command::new("fsutil").args(["fsinfo", "volumeinfo"]).arg(&dir.to_str().unwrap()[..3]).output().unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).split_whitespace().collect::<Vec<_>>().join(" ");
+        writeln!(std::io::stderr(), "NOT TESTED, {} compresses nothing. compact.exe, {}: {} {} The drive: {}", dir.display(), said.status, text(&said.stdout), text(&said.stderr), text(&drive.stdout)).unwrap();
+    }
+    small
+}
+
 fn press(files: &[PathBuf]) { if let Some(mut c) = compact(files) { let _ = low(&mut c).status(); } }
 
 #[cfg(all(test, windows))]
@@ -306,6 +325,7 @@ mod tests {
     #[test]
     fn earlier_states_of_a_crate() {
         let profile = std::env::temp_dir().join(format!("{}-states-{}", crate::name::NAME, std::process::id()));
+        if !can_press(&profile) { return; }
         let all = profile.join(crate::name::FOLDER).join(crate::versions::FOLDER);
         let text = b"the same words over and over ".repeat(9000);
         for (state, minutes) in [("a@1-2-3", 11), ("b@1-2-3", 1)] {

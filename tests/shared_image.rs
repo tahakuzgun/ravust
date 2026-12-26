@@ -138,7 +138,7 @@ fn two_packages_with_the_same_file_of_windows() {
 /// Two DLLs whose names differ only after the dot have tables of the same name, and the linker takes those of the first.
 #[test]
 fn two_files_of_windows_with_almost_one_name() {
-    let mut p = Place::new("almost");
+    let p = Place::new("almost");
     for (n, file, f) in [("aaa", "winspool.drv", "DeletePrinterDriverA"), ("bbb", "winspool.dll", "DeletePrinterDriverW")] {
         p.package(n, &format!("#[link(name = \"{file}\", kind = \"raw-dylib\", modifiers = \"+verbatim\")] unsafe extern \"system\" {{ fn {f}(); }}\npub fn get() -> bool {{ {f} as *const () as usize != 0 }}\n"), "");
     }
