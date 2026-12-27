@@ -1,6 +1,6 @@
 [package]
 name = "ravust"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Keeps cargo from compiling twice: dependents stay when only the inside of a function changed, and every folder shares what was compiled"
@@ -17,7 +17,7 @@ exclude = ["bench"]
 blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 find-msvc-tools = "0.1"
 memchr = "2"
-ravust-os = { path = "crates/os", version = "0.1.0" }
+ravust-os = { path = "crates/os", version = "0.1.1" }
 object = { version = "0.37", default-features = false, features = ["read_core", "std", "archive", "coff", "elf", "pe", "unaligned"] }
 quote = "1"
 proc-macro2 = { version = "1", features = ["span-locations"] }

@@ -2,9 +2,10 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
-## Not released yet
+## 0.1.1 (27 December 2026)
 
 - A program could crash at its start with `0xc0000005`, before `main`. It happened when your own crate called `LoadLibraryExW`, `GetStdHandle`, `WriteFile`, `FatalAppExitW` or `ExitProcess` through a package such as `windows-sys` and the packages were linked into a file of their own. With 0.1.0, `RAVUST_ONCE=0` avoids it ([#26](https://github.com/tahakuzgun/ravust/issues/26)).
+- The zip on GitHub is now built and attested there, so you can check which commit it came from.
 
 ## 0.1.0 (26 December 2026)
 
