@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/platform-Windows-4a1f16" alt="Windows">
   <img src="https://img.shields.io/badge/rust-stable-4a1f16" alt="Stable Rust">
   <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-4a1f16" alt="MIT or Apache-2.0">
+  <a href="https://rustyard.store/apps/ravust/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
 </p>
 
 <p align="center">
