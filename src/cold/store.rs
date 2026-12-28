@@ -713,7 +713,7 @@ pub fn compiler(rustc: &Path) -> Option<String> {
 ///
 /// Looking through the whole search path takes 20 ms, and a build asks for every macro and build script. One cargo run gets one answer.
 pub fn tools() -> String {
-    let run = crate::system::build();
+    let run = std::env::var("CARGO_MAKEFLAGS").ok().filter(|m| m.contains("jobserver"));
     // `shrink` throws old files in this folder away.
     let file = run.and_then(|r| Some(root()?.join("make").join(format!("{}.tools", hash(&[&r, &std::env::var("PATH").unwrap_or_default()])))));
     if let Some(t) = file.as_ref().and_then(|f| fs::read_to_string(f).ok()) { return t; }
