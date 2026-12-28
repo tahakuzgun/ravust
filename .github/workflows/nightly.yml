@@ -26,16 +26,26 @@ jobs:
       which: all
       parts: '["1/5", "2/5", "3/5", "4/5", "5/5"]'
 
-  programs:
-    name: programs, Rust ${{ matrix.rust }}
+  linux:
     if: github.repository == 'tahakuzgun/ravust'
-    runs-on: windows-latest
+    uses: ./.github/workflows/suites.yml
+    with:
+      which: all
+      parts: '["1/2", "2/2"]'
+      system: ubuntu-latest
+
+  programs:
+    name: programs, Rust ${{ matrix.rust }}, ${{ matrix.system }}
+    if: github.repository == 'tahakuzgun/ravust'
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         rust: ["1.101.0", "1.100.1"]
+        system: [windows-latest, ubuntu-latest]
     env:
+      EXE: ${{ matrix.system == 'windows-latest' && '.exe' || '' }}
       RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
       # Another one every night. The issue names it, so a red night can be repeated.
       SEED: ${{ github.run_number }}
@@ -50,19 +60,20 @@ jobs:
         run: cargo build --release --locked
       - name: ripgrep with cargo and with Ravust
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py compare --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-compare.json"
+        run: python -X utf8 .github/scripts/ci.py compare --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-compare.json"
+      # It reads the objects of Windows only.
       - name: Random edits in ripgrep, machine code compared
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: bash
         run: python -X utf8 .github/scripts/ci.py audit ripgrep 25 --limit 70 --seed "$SEED" --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-audit.json"
       - name: Random workspaces and edits
         if: ${{ !cancelled() }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py random 45 --seed "$SEED" --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-random.json"
+        run: python -X utf8 .github/scripts/ci.py random 45 --seed "$SEED" --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-random.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: result-programs-${{ matrix.rust }}
+          name: result-programs-${{ matrix.rust }}-${{ matrix.system }}
           path: result-*.json
           if-no-files-found: ignore
           overwrite: true
@@ -83,7 +94,7 @@ jobs:
   tell:
     name: open an issue when something is red
     if: ${{ always() && github.repository == 'tahakuzgun/ravust' }}
-    needs: [suites, programs, advisories]
+    needs: [suites, linux, programs, advisories]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,4 +1,4 @@
-"""What the workflows run on a Windows runner. Every command also works on your own computer.
+"""What the workflows run on the runners of Windows and Linux. Every command also works on your own computer.
 
   python .github/scripts/ci.py suites quick 1/4     the first quarter of the suites that guard against a wrong program
   python .github/scripts/ci.py suites all 1/1       every suite
@@ -10,9 +10,12 @@
   python .github/scripts/ci.py exe                  target/release/ravust.exe as it is given to others, without the paths of this computer
   python .github/scripts/ci.py paths <ravust.exe>   whether a program holds a path of this computer
 
+On Linux the program is `ravust`, and `audit` does not work there yet, because it reads the objects of Windows.
 `audit`, `random` and `compare` need a program: `--tool <ravust.exe>`, and `compare` takes `--main <ravust.exe>` as well. `--out <file>` keeps the result as JSON.
 The exit code is 1 when something is wrong. Nothing here changes a setting of cargo or touches the store you use every day."""
-import argparse, glob, json, os, re, shutil, subprocess, sys, time
+import argparse, glob, json, os, re, shutil, signal, subprocess, sys, time
+
+WINDOWS = os.name == 'nt'
 
 # With `CI` set, cargo leaves incremental compilation off. The suites are about somebody who edits at a desk, where it is on.
 os.environ.pop('CI', None)
@@ -25,11 +28,11 @@ WORK = os.path.join(os.environ.get('RUNNER_TEMP') or os.path.join(REPO, 'target'
 # here counts as 30 seconds and runs in `all`, so nobody can forget one.
 SECONDS = dict(
     bins=15, above=23, ahead=40, attack=28, back=60, bodies=25, chain=45, checks=20, cold=51, commands=2, compressed=20, config=3, damage=39, exact=68,
-    first_edit=54, first_use=18, kept_objects=6, later=4, link=22, macros=75, many=23, moved=38, old=13, once=87, other_targets=3, outside=77, outside_store=32, phone=9,
+    first_edit=54, first_use=18, kept_objects=6, later=4, link=22, macros=75, many=23, moved=38, old=13, once=87, os=3, other_targets=3, outside=77, outside_store=32, phone=9,
     places=37, recorded=14, release=13, rest=23, same=13, same_program=86, second=16, settings=43, shared_image=171, stand_in=4, state_above=16,
     stopped=15, store=51, surroundings=46, thinner=3, together=12, uninstall=30, unseen=6, versions=62)
 # These fail when Ravust makes a wrong program. The others are about disk space, commands, settings and speed, and run every night.
-QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'once', 'other_targets', 'outside',
+QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'once', 'os', 'other_targets', 'outside',
          'places', 'recorded', 'same_program', 'state_above', 'surroundings', 'unseen']
 LONGEST = 900  # A suite that needs more seconds hangs.
 
@@ -49,11 +52,14 @@ def rust():
 def run(cmd, log, limit, **more):
     """Exit code and output. When the time is over, this process and what it started are stopped."""
     with open(log, 'wb') as f:
-        p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **more)
+        p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=not WINDOWS, **more)
         try:
             code = p.wait(limit)
         except subprocess.TimeoutExpired:
-            subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+            if WINDOWS:
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+            else:
+                os.killpg(p.pid, signal.SIGKILL)
             p.wait()
             code = 'timeout'
     with open(log, encoding='utf8', errors='replace') as f:
@@ -68,7 +74,7 @@ def quiet_folder(name):
 
 
 def suites(a):
-    known = ['bins'] + sorted(os.path.basename(f)[:-3] for f in glob.glob(os.path.join(REPO, 'tests', '*.rs')))
+    known = ['bins', 'os'] + sorted(os.path.basename(f)[:-3] for f in glob.glob(os.path.join(REPO, 'tests', '*.rs')))
     gone = [s for s in QUICK if s not in known]
     if gone:
         sys.exit(f'QUICK in ci.py names suites that do not exist: {gone}')
@@ -78,10 +84,12 @@ def suites(a):
         min(groups, key=lambda g: sum(SECONDS.get(x, 30) for x in g)).append(s)
     mine = groups[part - 1]
     temp = quiet_folder('temp')
-    env = dict(os.environ, TEMP=temp, TMP=temp, CARGO_TERM_COLOR='never')
-    pick = lambda s: ['--bins'] if s == 'bins' else ['--test', s]
+    env = dict(os.environ, TEMP=temp, TMP=temp, TMPDIR=temp, CARGO_TERM_COLOR='never')
+    # `os` are the tests of crates/os.
+    pick = lambda s: ['-p', 'ravust', '--bins'] if s == 'bins' else ['-p', 'ravust-os', '--lib'] if s == 'os' else ['-p', 'ravust', '--test', s]
     print('suites:', *mine, flush=True)
-    if subprocess.run(['cargo', 'test', '--locked', '--no-run', *[x for s in mine for x in pick(s)]], cwd=REPO, env=env).returncode:
+    own = [s for s in mine if s != 'os']
+    if own and subprocess.run(['cargo', 'test', '--locked', '--no-run', *[x for s in own for x in pick(s)]], cwd=REPO, env=env).returncode:
         return [dict(name='the tests do not compile', ok=False, failed=[], passed=0, seconds=0)]
     rows = []
     for s in mine:
@@ -89,9 +97,10 @@ def suites(a):
         code, text = run(['cargo', 'test', '--locked', '--no-fail-fast', *pick(s)], os.path.join(WORK, 'suite.log'), LONGEST, cwd=REPO, env=env)
         failed = re.findall(r'^test (\S+) .*\bFAILED$', text, re.M)
         rows.append(dict(name=s, ok=code == 0, passed=sum(map(int, re.findall(r'^test result: .*? (\d+) passed', text, re.M))), failed=failed, seconds=round(time.time() - begun)))
+        left_out = sum(map(int, re.findall(r'^test result: .*? (\d+) ignored', text, re.M)))
         if code == 'timeout':
             rows[-1]['failed'].append(f'stopped after {LONGEST // 60} minutes')
-        print(f"{'ok  ' if code == 0 else 'FAIL'} {s}: {rows[-1]['passed']} passed, {rows[-1]['seconds']} s", *failed, flush=True)
+        print(f"{'ok  ' if code == 0 else 'FAIL'} {s}: {rows[-1]['passed']} passed, {left_out} left out, {rows[-1]['seconds']} s", *failed, flush=True)
         # What a test left out or did on another drive, because this one cannot do it.
         print(*re.findall(r'(?:NOT TESTED|TESTED ELSEWHERE).*\n', text), sep='', end='', flush=True)
         if code != 0:
@@ -145,15 +154,22 @@ def random(a):
 
 def rest(temp, store):
     """Until the work that Ravust does after a build has ended."""
-    import msvcrt  # Not at the top: `merge` runs on Linux.
+    # Neither of them is there on the other system.
+    if WINDOWS:
+        import msvcrt
+    else:
+        import fcntl
     def busy():
         if os.path.exists(os.path.join(store, 'new')):
             return True
         for f in glob.glob(os.path.join(temp, 'ravust-worker-*')):
             try:
                 with open(f, 'r+b') as h:
-                    msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
-                    msvcrt.locking(h.fileno(), msvcrt.LK_UNLCK, 1)
+                    if WINDOWS:
+                        msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+                        msvcrt.locking(h.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 return True
         return False
@@ -174,7 +190,7 @@ def compare(a):
         store, temp = os.path.join(top, 'store'), os.path.join(top, 'temp')
         os.makedirs(temp)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE', 'RUSTC', 'RUSTFLAGS', 'CARGO_TARGET', 'CARGO_BUILD'))}
-        env.update(TEMP=temp, TMP=temp, CARGO_TERM_COLOR='never', RUSTC_WRAPPER=tool or '', RAVUST_COLD_DIR=store)
+        env.update(TEMP=temp, TMP=temp, TMPDIR=temp, CARGO_TERM_COLOR='never', RUSTC_WRAPPER=tool or '', RAVUST_COLD_DIR=store)
         for d in ('one', 'two'):
             shutil.copytree(source, os.path.join(top, d))
         for step, folder, edit in [('First build', 'one', None), ('A second folder', 'two', None)] + [(e[0], 'two', e[1:]) for e in EDITS]:
@@ -204,7 +220,7 @@ def compare(a):
                 units = [json.loads(l) for l in text.splitlines() if l.startswith('{')]
                 count = sum(u.get('reason') == 'compiler-artifact' and not u['fresh'] for u in units)
             steps.setdefault(step, {})[who] = dict(crates=count, seconds=round(wall, 1))
-            o = [subprocess.run([os.path.join(at, 'target', 'debug', 'rg.exe'), *args], cwd=source, env=dict(env, RAVUST_PROBE='1'), capture_output=True, text=True, encoding='utf8')
+            o = [subprocess.run([os.path.join(at, 'target', 'debug', 'rg.exe' if WINDOWS else 'rg'), *args], cwd=source, env=dict(env, RAVUST_PROBE='1'), capture_output=True, text=True, encoding='utf8')
                  for args in (['--version'], ['--sort', 'path', '-g', '*.rs', '-c', r'fn \w+'], ['--sort', 'path', '-n', 'unsafe', 'crates'])]
             said[who, step] = [(x.returncode, x.stdout, x.stderr) for x in o]
             if who == 'this' and said[who, step] != said['cargo', step]:
@@ -218,20 +234,23 @@ def compare(a):
 
 
 def merge(a):
-    all = dict(rows=[], compare=[])
+    all = dict(rows=[], compare=[], compare_linux=[])
     for f in sorted(glob.glob(os.path.join(a.folder, '**', '*.json'), recursive=True)):
         with open(f, encoding='utf8') as h:
             one = json.load(h)
         all['rows'] += [dict(r, rust=one['rust']) for r in one['rows']]
-        all['compare'] = one.get('compare') or all['compare']
+        table = 'compare_linux' if one['rust'].endswith('Linux') else 'compare'
+        all[table] = one.get('compare') or all[table]
     red = [r for r in all['rows'] if not r['ok']]
     text = [f"{sum(r['passed'] for r in all['rows'])} tests and comparisons passed, {len(red)} groups failed.", '']
     if red:
         text += ['| Failed | Rust | |', '|---|---|---|'] + [f"| {r['name']} | {r['rust']} | {', '.join(r['failed'])[:500]} |" for r in red] + ['']
-    if all['compare']:
-        names = [n for n in ('cargo', 'main', 'this') if n in all['compare'][0]]
+    for title, table in (('ripgrep', all['compare']), ('ripgrep on Linux', all['compare_linux'])):
+        if not table:
+            continue
+        names = [n for n in ('cargo', 'main', 'this') if n in table[0]]
         cell = lambda c: f"{c['crates']} crates, {c['seconds']} s" if c else 'failed'
-        text += ['| ripgrep | ' + ' | '.join(names) + ' |', '|---' * (len(names) + 1) + '|'] + [f"| {s['step']} | " + ' | '.join(cell(s.get(n)) for n in names) + ' |' for s in all['compare']] + ['']
+        text += [f'| {title} | ' + ' | '.join(names) + ' |', '|---' * (len(names) + 1) + '|'] + [f"| {s['step']} | " + ' | '.join(cell(s.get(n)) for n in names) + ' |' for s in table] + ['']
     print('\n'.join(text))
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf8') as h:
@@ -314,7 +333,7 @@ def main():
     rows, table = r if isinstance(r, tuple) else (r, None)
     if a.out:
         with open(a.out, 'w', encoding='utf8') as h:
-            json.dump(dict(rust=rust(), rows=rows, compare=table), h)
+            json.dump(dict(rust=rust() + ('' if WINDOWS else ', Linux'), rows=rows, compare=table), h)
     red = [r for r in rows if not r['ok']]
     print('all of it passed' if not red else 'FAILED: ' + '; '.join(f"{r['name']} {' '.join(r['failed'])}" for r in red))
     sys.exit(bool(red))
