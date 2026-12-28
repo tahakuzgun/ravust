@@ -228,7 +228,8 @@ impl Unit {
         let here = std::env::current_dir().ok()?.to_str()?.to_owned();
         let mut parts = vec![store::FORMAT.to_owned(), if home.everywhere { everywhere::compiler(&store::root()?, rustc)? } else { store::compiler(rustc)? }, home.leave(here), format!("{:?}", self.whose)];
         if home.everywhere {
-            parts.push(everywhere::FORMAT.to_owned());
+            // The compiler's content tells the systems apart already. Said aloud, because Windows and Linux may never take each other's results.
+            parts.push(format!("{} {} {}", everywhere::FORMAT, std::env::consts::OS, std::env::consts::ARCH));
             if self.is_local() { parts.push(everywhere::computer(&store::root()?)?); }
         }
         parts.extend(self.key.iter().map(|k| home.leave(k.clone())));
