@@ -803,7 +803,8 @@ impl Job<'_> {
         // Notes everything but the source, which is another one.
         self.remember(around.clone(), String::new(), now(), None).ok()?;
         self.cut("elsewhere");
-        let mut s = State::load(&self.dir)?;
+        // Until the end of this function the notes say that the library was made from the source of now.
+        let Some(mut s) = State::load(&self.dir) else { self.forget(); return None };
         if !s.inputs.keys().eq(known.inputs.keys()) { self.forget(); return None; }
         let mut changed = Vec::new();
         for (path, id) in &mut s.inputs { if let Some(h) = known.inputs.get(path).filter(|h| **h != id.hash) { changed.push(path.clone()); *id = FileId { hash: h.clone(), ..FileId::default() }; } }
