@@ -799,7 +799,7 @@ impl Unit {
         if args.iter().map(|a| a.len() + 3).sum::<usize>() > 30_000 && fs::write(&file, args.join("\n")).is_ok() { c.arg(format!("@{}", file.display())); } else { c.args(&args); }
         for (k, v) in std::env::vars() { if let Some(new) = kept_name(&k, &v, &names.script) { c.env(k, new); } }
         set_up(&mut c);
-        let start = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let start = crate::state::begin();
         let mut child = match c.stderr(Stdio::piped()).spawn() { Ok(c) => c, Err(e) => { eprintln!("{NAME}: cannot start the compiler: {e}"); return (101, 0, String::new()); } };
         let mut said = String::new();
         let _ = fs::create_dir_all(&self.out);

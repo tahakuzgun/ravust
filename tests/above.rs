@@ -14,7 +14,6 @@ fn has_record() -> bool { String::from_utf8_lossy(&std::process::Command::new("r
 
 /// The crates above stay as they are, and the program is the one of a full build.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn edits_that_nothing_above_can_notice() {
     let show = "pub fn show() -> String { format!(\"{} {} {}\", base::X, base::first(&[7, 8]), base::here()) }";
     let base = format!("{HERE}// here\npub const X: u32 = 3;\n// there\npub fn first(x: &[u32]) -> u32 {{ x[0] }}\n");
@@ -64,7 +63,6 @@ fn values_that_hold_their_place() {
 /// Edits where the text finds a difference and the compiler puts the same into the metadata; and beside them the ones that look alike and
 /// change the program above.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn what_the_compiler_puts_into_the_metadata_decides() {
     let other = "#[macro_export] macro_rules! nothing { ($($t:tt)*) => { let _ = stringify!($($t)*); } }\n#[macro_export] macro_rules! make { ($v:expr) => { impl crate::V for crate::S { const V: u32 = $v; } } }\n#[macro_export] macro_rules! held { () => { impl crate::V for u8 { const V: u32 = crate::HELD; } } }\n#[macro_export] macro_rules! reexport { ($p:path) => { pub use $p; } }\n";
     let base = "pub trait V { const V: u32; }\npub struct S;\nmod x { pub fn n() -> u32 { 1 } } mod y { pub fn n() -> u32 { 2 } }\n/* In the root it could write a star, and then every private name there counts. */ pub mod out { other::reexport!(crate::x::n); }\npub fn a() -> u32 { other::nothing!(one); BASE as u32 }\npub fn b() { other::make!(4); other::held!(); }\nconst HELD: u32 = 1;\n#[derive(Default)] pub struct Field { a: u8 }\nfn q(x: u32) -> u32 { x }\npub fn c() -> u32 { q(1) }\nconst BASE: u32 = 4;\nstruct Alone(u32);\npub fn g<T: Copy>(_: T) -> u32 { p(3) }\nfn p(x: u32) -> u32 { x }\n";
@@ -117,7 +115,6 @@ fn the_record_goes_into_another_folder() {
 /// The crate above keeps the metadata it was compiled with, and that is the kept one. When something else has it compiled days later, all
 /// crates still have to fit together, and it has to find what the source says now.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn what_was_kept_fits_when_something_above_is_compiled_later() {
     let base = "/// one\n#[derive(Clone)] pub struct S(pub u32);\npub fn a() -> S { let _ = seen!(one); S(q(1)) }\nfn q(x: u32) -> u32 { x }\npub fn g<T>(_: T) -> u32 { 5 }\n";
     let lib = format!("macro_rules! seen {{ ($a:ident) => {{ stringify!($a) }} }}\n{base}");
@@ -141,7 +138,6 @@ fn what_was_kept_fits_when_something_above_is_compiled_later() {
 
 /// The outside of a library of macros says nothing about what its macros write. The record of its metadata is never asked.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn another_macro_with_the_same_outside_compiles_its_users() {
     let make = "use proc_macro::TokenStream;\n#[proc_macro] pub fn number(_: TokenStream) -> TokenStream { text().parse().unwrap() }\nfn text() -> &'static str { \"1\" }\n";
     let p = Project::new("a macro of another crate", "a", "pub fn a() -> u32 { make::number!() }\n", "pub fn show() -> String { base::a().to_string() }",

@@ -89,11 +89,9 @@ jobs:
           else
             echo "::warning::main could not be built, so there is nothing to compare with"
           fi
-      # It reads the objects of Windows only.
       - name: Random edits in a small workspace, machine code compared
-        if: ${{ runner.os == 'Windows' }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py audit mini2 10 --limit 15 --tool tools/this.exe --out result-audit.json
+        run: python -X utf8 .github/scripts/ci.py audit mini2 10 --limit 15 --tool "tools/this$EXE" --out result-audit.json
       - name: Random workspaces and edits
         if: ${{ !cancelled() }}
         shell: bash

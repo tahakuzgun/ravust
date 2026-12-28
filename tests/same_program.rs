@@ -477,7 +477,6 @@ fn code_used_after_it_moved_has_the_new_lines() {
 
 /// Cargo starts a crate when the metadata of the ones below exists. A small one is finished before their machine code is.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_crate_that_overtakes_the_one_below_still_follows_it() {
     let p = Project::new("overtaking");
     let toml = |name: &str, on: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{on}");

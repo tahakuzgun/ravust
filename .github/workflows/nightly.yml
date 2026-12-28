@@ -61,11 +61,10 @@ jobs:
       - name: ripgrep with cargo and with Ravust
         shell: bash
         run: python -X utf8 .github/scripts/ci.py compare --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-compare.json"
-      # It reads the objects of Windows only.
       - name: Random edits in ripgrep, machine code compared
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        if: ${{ !cancelled() }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py audit ripgrep 25 --limit 70 --seed "$SEED" --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-audit.json"
+        run: python -X utf8 .github/scripts/ci.py audit ripgrep 25 --limit 70 --seed "$SEED" --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-audit.json"
       - name: Random workspaces and edits
         if: ${{ !cancelled() }}
         shell: bash

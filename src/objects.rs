@@ -97,25 +97,27 @@ pub struct Symbols {
     pub defined: Vec<u64>,
     /// Global symbols they expect from elsewhere.
     pub wanted: Vec<u64>,
-    /// Lines of Rust source files that the debug information and panic messages name. File names have forward slashes and
-    /// are lower case. Line 0 stands for "somewhere in this file".
+    /// Lines of Rust source files that the debug information and panic messages name. File names are written
+    /// as [`tidy`] does it. Line 0 stands for "somewhere in this file".
     pub sources: Sources,
 }
 
 pub type Sources = BTreeMap<String, BTreeSet<u32>>;
 
 impl Symbols {
-    /// `None`: the object has debug information in another form than Microsoft's. There the name of a file is cut in two, so nobody would find
-    /// whose lines it holds. The compiler can make such objects without a word in the call, when it is one for another system.
+    /// `None`: the object has debug information in a form that nobody here reads. The compiler can make such objects without a word in the call,
+    /// when it is one for another system: for `x86_64-pc-windows-gnu` the tables of Linux lie in an object of Windows.
     pub fn add_object(&mut self, data: &[u8]) -> Option<()> {
         use object::ObjectSection;
         let file = object::File::parse(data).ok()?;
-        if file.format() != object::BinaryFormat::Coff || file.sections().any(|s| s.name_bytes().is_ok_and(|n| n.starts_with(b".debug_") || n.starts_with(b".zdebug_"))) { return None; }
+        let is_elf = file.format() == object::BinaryFormat::Elf;
+        if !is_elf && file.format() != object::BinaryFormat::Coff || !is_elf && file.sections().any(|s| s.name_bytes().is_ok_and(|n| n.starts_with(b".debug_") || n.starts_with(b".zdebug_"))) { return None; }
         for s in file.symbols() {
             if !s.is_global() { continue; }
             let name = s.name_bytes().ok()?;
             if s.is_undefined() { self.wanted.push(hash64(name)); } else { self.defined.push(hash64(name)); }
         }
+        if is_elf { return crate::dwarf::lines(&file, &mut self.sources); }
         if lines(&file, &mut self.sources).is_none() { for f in names(data) { self.sources.entry(f).or_default().insert(0); } }
         Some(())
     }
@@ -155,7 +157,7 @@ impl Symbols {
     }
 }
 
-pub fn tidy(name: &[u8]) -> String { String::from_utf8_lossy(name).replace('\\', "/").to_lowercase() }
+pub fn tidy(name: &[u8]) -> String { crate::system::path(&String::from_utf8_lossy(name)) }
 
 /// Every `something.rs` in the bytes, back to the first character that cannot be part of a path.
 fn names(data: &[u8]) -> BTreeSet<String> {
@@ -720,9 +722,11 @@ mod tests {
         let known = |o: &[u8]| super::Symbols::default().add_object(o).is_some();
         assert!(known(&object_with(".debug$S__")) && known(&object_with(".rdata$cst")));
         assert!(!known(&object_with(".debug_line")) && !known(&object_with(".debug_info")) && !known(&object_with(".zdebug_info")));
-        // An object for Linux.
+        // One for Linux without any, and one for a processor whose tables only the linker finishes.
         let mut elf = [&b"\x7fELF\x02\x01\x01"[..], &[0; 9], &[1, 0, 62, 0, 1, 0, 0, 0], &[0; 32], &[64, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0]].concat();
         elf.resize(64, 0);
+        assert!(object::File::parse(&*elf).is_ok() && known(&elf));
+        elf[18] = 243;
         assert!(object::File::parse(&*elf).is_ok() && !known(&elf));
     }
 

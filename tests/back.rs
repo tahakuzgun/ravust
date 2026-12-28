@@ -102,7 +102,6 @@ impl Project {
 
 /// Two branches by turns, and three.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn branches_by_turns() {
     let mut p = Project::new("back-branches");
     let (a, b, c) = ([0, 0, 0, 0, 0], [2, 2, 1, 1, 1], [4, 1, 1, 0, 0]);
@@ -184,7 +183,6 @@ fn a_long_walk() {
 /// The build ends right after a lower crate came back. The crates above still hold generic code of the other state, and the lower one looks
 /// finished to the next build.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn cut_off_between_two_crates() {
     let mut p = Project::new("back-between");
@@ -199,7 +197,6 @@ fn cut_off_between_two_crates() {
 
 /// The build ends when a new library lies beside the notes about the old one. That mixture must not be kept as the old state.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn cut_off_before_the_notes() {
     let mut p = Project::new("back-notes");
@@ -277,7 +274,6 @@ fn cut_off_with_a_library_from_elsewhere() {
 
 /// A build that was cut off while it put something back.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn putting_back_was_cut_off() {
     let mut p = Project::new("back-cut");
     let (a, b) = ([0; 5], [2, 2, 1, 1, 1]);

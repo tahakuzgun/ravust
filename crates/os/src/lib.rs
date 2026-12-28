@@ -28,6 +28,10 @@ pub fn names_of(file: &std::fs::File) -> Option<u32> { imp::names_of(file) }
 /// network drives). For a link it is the later one of the link and what it leads to.
 pub fn change_time(file: &Path) -> Option<u128> { imp::change_time(file) }
 
+/// The clock that gives files their times, where it is another one than that of programs: nanoseconds since 1970, in larger steps. A file that is
+/// written from now on has no earlier time.
+pub fn file_clock() -> Option<u128> { imp::file_clock() }
+
 /// Does the file lie on another computer? That one may have another time.
 pub fn is_remote(file: &Path) -> bool { imp::is_remote(file) }
 
@@ -153,6 +157,8 @@ mod imp {
         // Zero stands for a drive that has no such time.
         (ok != 0 && to.times[3] > FROM_1601_TO_1970).then(|| (to.times[3] - FROM_1601_TO_1970) as u128 * 100)
     }
+
+    pub fn file_clock() -> Option<u128> { None }
 
     pub fn change_time(file: &Path) -> Option<u128> {
         const THE_LINK_ITSELF: u32 = 0x0020_0000;
@@ -526,6 +532,7 @@ mod imp {
     }
     #[cfg(not(unix))]
     pub fn change_time(_: &Path) -> Option<u128> { None }
+    pub fn file_clock() -> Option<u128> { None }
     pub fn is_remote(_: &Path) -> bool { false }
     pub fn processor_time(_: &std::process::Child) -> Option<u64> { None }
     pub fn own_processor_time() -> Option<u64> { None }

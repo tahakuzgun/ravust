@@ -93,6 +93,15 @@ pub fn processor_time(of: &Child) -> Option<u64> {
 /// The name of the program stands in brackets there and can hold brackets and spaces itself.
 fn after_the_name(stat: &str) -> Option<&str> { stat.rsplit_once(')').map(|(_, rest)| rest) }
 
+pub fn file_clock() -> Option<u128> {
+    let mut to = std::mem::MaybeUninit::<libc::timespec>::uninit();
+    // SAFETY: `to` has the size of what the system writes, and the system keeps no pointer to it.
+    if unsafe { libc::clock_gettime(libc::CLOCK_REALTIME_COARSE, to.as_mut_ptr()) } != 0 { return None; }
+    // SAFETY: the call succeeded, so all of it is written.
+    let t = unsafe { to.assume_init() };
+    Some(u128::try_from(t.tv_sec).ok()? * 1_000_000_000 + u128::try_from(t.tv_nsec).ok()?)
+}
+
 pub fn own_processor_time() -> Option<u64> {
     let mut to = std::mem::MaybeUninit::<libc::timespec>::uninit();
     // SAFETY: the clock is the one of this process, and `to` is a valid place for the structure.
@@ -218,6 +227,22 @@ mod tests {
     use super::*;
     use std::os::fd::AsRawFd;
     use std::time::{Duration, Instant};
+
+    /// What is written after a look at the clock has no earlier time, and the clock gets past what was written before.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_clock_of_files() {
+        let d = folder("clock");
+        for i in 0..50 {
+            let before = file_clock().unwrap();
+            fs::write(d.join("a"), i.to_string()).unwrap();
+            let time = fs::metadata(d.join("a")).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            assert!(time >= before && change_time(&d.join("a")).unwrap() >= before, "{before} {time}");
+            let end = Instant::now() + Duration::from_secs(1);
+            while file_clock().unwrap() <= time { assert!(Instant::now() < end); std::thread::sleep(Duration::from_micros(300)); }
+        }
+        fs::remove_dir_all(d).unwrap();
+    }
 
     /// A folder of this test, empty.
     fn folder(name: &str) -> PathBuf {
