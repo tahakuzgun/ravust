@@ -105,8 +105,12 @@ pub struct Symbols {
 pub type Sources = BTreeMap<String, BTreeSet<u32>>;
 
 impl Symbols {
+    /// `None`: the object has debug information in another form than Microsoft's. There the name of a file is cut in two, so nobody would find
+    /// whose lines it holds. The compiler can make such objects without a word in the call, when it is one for another system.
     pub fn add_object(&mut self, data: &[u8]) -> Option<()> {
+        use object::ObjectSection;
         let file = object::File::parse(data).ok()?;
+        if file.format() != object::BinaryFormat::Coff || file.sections().any(|s| s.name_bytes().is_ok_and(|n| n.starts_with(b".debug_") || n.starts_with(b".zdebug_"))) { return None; }
         for s in file.symbols() {
             if !s.is_global() { continue; }
             let name = s.name_bytes().ok()?;
@@ -696,6 +700,30 @@ mod tests {
             assert_eq!(std::fs::read(&other).unwrap(), after, "not ours alone");
             for f in [kept, out, other] { std::fs::remove_file(f).unwrap(); }
         }
+    }
+
+    /// The smallest object for Windows, with one section of this name.
+    fn object_with(section: &str) -> Vec<u8> {
+        let mut o = [&[0x64u8, 0x86, 1, 0][..], &[0; 4], &64u32.to_le_bytes(), &0u32.to_le_bytes(), &[0; 4]].concat();
+        // A name of more than eight letters stands in the list of long names, whose first four bytes are its length.
+        o.extend(b"/4\0\0\0\0\0\0");
+        for n in [0u32, 0, 4, 60, 0, 0, 0, 0x4200_0040] { o.extend(n.to_le_bytes()); }
+        o.extend(4u32.to_le_bytes());
+        o.extend((section.len() as u32 + 5).to_le_bytes());
+        o.extend(section.as_bytes());
+        o.push(0);
+        o
+    }
+
+    #[test]
+    fn only_debug_information_that_is_understood() {
+        let known = |o: &[u8]| super::Symbols::default().add_object(o).is_some();
+        assert!(known(&object_with(".debug$S__")) && known(&object_with(".rdata$cst")));
+        assert!(!known(&object_with(".debug_line")) && !known(&object_with(".debug_info")) && !known(&object_with(".zdebug_info")));
+        // An object for Linux.
+        let mut elf = [&b"\x7fELF\x02\x01\x01"[..], &[0; 9], &[1, 0, 62, 0, 1, 0, 0, 0], &[0; 32], &[64, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0]].concat();
+        elf.resize(64, 0);
+        assert!(object::File::parse(&*elf).is_ok() && !known(&elf));
     }
 
     /// By hand: where the time goes when a large library of the project is taken. `RAVUST_LIBRARY` names a packed one.

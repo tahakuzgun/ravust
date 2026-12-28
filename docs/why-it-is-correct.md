@@ -118,6 +118,9 @@ this holds:
 * Exported macros have not moved, not even by a byte, the source files have the same order in the metadata, and no macro
   makes an exported macro. Metadata of a dependent points into the text of a macro by file number and position.
 
+Only the debug information of Microsoft's format (CodeView) is read. A library with DWARF in it, as other targets have, is never kept above an
+edit: a file's name is cut in two there, and no line of a changed function would be found (`tests/other_targets.rs`).
+
 Excluded are `const` and `async` functions, functions that return `impl Trait`, `#[inline(always)]`, and functions with an
 unknown attribute. The compiler evaluates them, or a type depends on them, or they are copied without a function of their
 own. Optimised builds are excluded as a whole.
