@@ -99,7 +99,7 @@ fn is_new(file: &Path) -> bool { fs::metadata(file).is_ok() && age(file).is_none
 pub fn edited(call: &Call, dir: &Path) {
     let _ = fs::remove_file(dir.join(WISH));
     let Some(root) = store::root().filter(|r| r.is_dir()) else { return };
-    let _ = fs::create_dir_all(root.join(EDITED)).and_then(|()| fs::write(root.join(EDITED).join(id(call)), b""));
+    let _ = fs::create_dir_all(root.join(EDITED)).and_then(|()| state::mark(&root.join(EDITED).join(id(call))));
 }
 
 /// This library or program came from the store. When it is one that gets edited, the work after the build makes rustc's notes for it.

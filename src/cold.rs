@@ -37,6 +37,15 @@ fn is_off() -> bool { std::env::var_os(var!("COLD")).is_some_and(|v| v == "0") |
 static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub fn last() -> Option<String> { LAST.lock().ok().map(|l| l.clone()).filter(|l| !l.is_empty()) }
 
+/// That this call did not wait any longer for another build, for `ravust why`.
+static ALONE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+pub fn alone() -> Option<String> { ALONE.lock().ok().map(|l| l.clone()).filter(|l| !l.is_empty()) }
+pub(crate) fn goes_on_alone(seconds: u64) {
+    let what = format!("waited {seconds} s for another build that makes the same, and went on alone");
+    log(&what);
+    if let Ok(mut a) = ALONE.lock() { *a = what; }
+}
+
 /// The variables that a macro nobody knows may read, as one word.
 pub fn environment_hash() -> String { environment_without(&|_| false) }
 
