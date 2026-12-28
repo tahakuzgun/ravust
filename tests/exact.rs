@@ -165,7 +165,6 @@ fn files_of_other_crates_for_a_macro() {
 
 /// A variable that only a macro reads, in the same folder. Cargo calls rustc because of an edit below.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_variable_of_a_macro_and_an_edit_below() {
     let mac = "extern crate proc_macro; use proc_macro::TokenStream;\n#[proc_macro] pub fn read(_: TokenStream) -> TokenStream { std::env::var(\"MY_NUMBER\").unwrap().parse().unwrap() }\n";
     let middle = "pub fn show() -> String { format!(\"{} {}\", base::n(), mac::read!()) }\n";
@@ -187,7 +186,9 @@ fn a_variable_of_a_macro_and_an_edit_below() {
     let (said, log) = p.build(true);
     assert!(said == "9 2" && log.contains("middle Lib: kept"), "{said}\n{log}");
     // Another shell: PowerShell and Git Bash set these.
-    p.env.extend([("PSModulePath", "C:\\none".to_owned()), ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.CPL".to_owned()), ("HOME", "/c/none".to_owned()), ("LANG", "C".to_owned()), ("PATH", format!("{};C:\\none", std::env::var("PATH").unwrap()))]);
+    p.env.extend([("PSModulePath", "C:\\none".to_owned()), ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.CPL".to_owned()), ("LANG", "C".to_owned()), ("PATH", format!("{}{}none", std::env::var("PATH").unwrap(), if cfg!(windows) { ";C:\\" } else { ":/" }))]);
+    // On Linux cargo and rustup live in there, so that is another cargo.
+    if cfg!(windows) { p.env.push(("HOME", "/c/none".to_owned())); }
     p.write("base/src/lib.rs", "pub fn n() -> u32 { 10 }\n");
     let (said, log) = p.build(true);
     assert!(said == "10 2" && log.contains("middle Lib: kept"), "{said}\n{log}");

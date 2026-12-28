@@ -119,7 +119,6 @@ fn a_build_script_asks_for_a_new_run_of_a_macro() {
 /// macro that can open files every file of the project counts, also one that a server writes there all the time. For one that opens none it does
 /// not.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn files_of_a_macro_outside_the_package() {
     const READS: &str = "extern crate proc_macro; use proc_macro::TokenStream;\n#[proc_macro] pub fn text(t: TokenStream) -> TokenStream { let f = std::path::Path::new(&std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()).join(t.to_string().trim_matches('\"')); format!(\"{:?}\", std::fs::read_to_string(f).unwrap()).parse().unwrap() }\n#[proc_macro] pub fn setting(_: TokenStream) -> TokenStream { let f = std::path::Path::new(&std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()).join(\"../.env\"); format!(\"{:?}\", std::fs::read_to_string(f).unwrap()).parse().unwrap() }\n";
     let lib = "pub fn n() -> String { format!(\"{} {} {}\", mac::text!(\"../queries/one.txt\"), mac::text!(\"../notes.log\"), mac::setting!()) }\npub fn other() -> u32 { 1 }\n";
@@ -139,7 +138,8 @@ fn files_of_a_macro_outside_the_package() {
     p.write("server.out", "2");
     p.change(LIB, "u32 { 1 }", "u32 { 2 }");
     let (said, log) = p.build(true);
-    assert!(["base Lib", "middle Lib", "app Linked"].iter().all(|c| log.contains(&format!("{c}: compiled"))) && !log.contains("interface kept"), "{log}");
+    // On Linux rustc makes the program, and the log says nothing about it.
+    assert!(["base Lib", "middle Lib", "app Linked"][..if cfg!(windows) { 3 } else { 2 }].iter().all(|c| log.contains(&format!("{c}: compiled"))) && !log.contains("interface kept"), "{log}");
     assert_eq!(said, p.build(false).0);
     // The same with a macro that opens no file: only the edit counts.
     let p = Project::new("outside, computed", "a", "pub fn n() -> String { mac::text!(\"a\").to_owned() }\npub fn other() -> u32 { 1 }\n", "pub fn show() -> String { base::n() }", &[("base/Cargo.toml", &toml("base", &["mac"], "")), ("mac/Cargo.toml", &toml("mac", &[], "[lib]\nproc-macro = true")),

@@ -333,7 +333,10 @@ impl Macros {
         }
         let has = |text: &str| data.as_ref().is_none_or(|d| memchr::memmem::find(d, text.as_bytes()).is_some());
         let imports = data.as_deref().and_then(imports);
-        self.variables.extend(OF_THE_SHELL.iter().filter(|n| has(n)).map(ToString::to_string));
+        // Two names in Rust's library for Linux hold one of these: a language in debug information, and whether there is a folder with such files.
+        const OF_RUST: [(&str, &str); 2] = [("DW_", "LANG"), ("DEBUG_", "PATH_EXISTS")];
+        let names = |n: &str| data.as_ref().is_none_or(|d| memchr::memmem::find_iter(d, n.as_bytes()).any(|at| !OF_RUST.iter().any(|(before, word)| word.starts_with(n) && d[..at].ends_with(before.as_bytes()) && d[at..].starts_with(word.as_bytes()))));
+        self.variables.extend(OF_THE_SHELL.iter().filter(|n| names(n)).map(ToString::to_string));
         // The text can also come from a library in the macro, so the file itself is asked.
         let computes = if cfg!(target_os = "linux") { data.as_deref().is_some_and(|d| has_known_libraries(d) && crate::calls::opens_nothing(d)) } else { imports.as_ref().is_some_and(|i| can_only_compute(i) && data.as_deref().is_some_and(|d| !finds_more(i, d, dll))) };
         let asks = has(FOLDER_VARIABLE);
