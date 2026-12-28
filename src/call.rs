@@ -18,7 +18,7 @@ pub struct Call {
     pub extern_names: Vec<String>,
     pub native_dirs: Vec<PathBuf>,
     pub linker: Option<String>,
-    /// Made for Windows with Microsoft's linker, the only case in which this tool links.
+    /// Made for Windows with Microsoft's linker, the only case in which this tool links and keeps libraries above an edit.
     pub msvc: bool,
     pub edition: u32,
 }
@@ -91,7 +91,9 @@ impl Call {
         if self.emit.iter().any(|e| !matches!(e.as_str(), "dep-info" | "metadata" | "link")) { return None; }
         if !emits("link") { return emits("metadata").then_some(Kind::Check); }
         if self.test || self.crate_types.iter().all(|t| t == "bin" || t == "proc-macro") { return self.msvc.then_some(Kind::Linked); }
-        self.crate_types.iter().all(|t| t == "lib" || t == "rlib").then_some(Kind::Lib)
+        // Which crates hold changed code is read out of the debug information, and only Microsoft's form of it is understood. For another
+        // target (`--target x86_64-unknown-linux-gnu`) everything above an edit is compiled.
+        (self.msvc && self.crate_types.iter().all(|t| t == "lib" || t == "rlib")).then_some(Kind::Lib)
     }
     /// Name of the output files without `lib` and extension.
     pub fn stem(&self) -> String { format!("{}{}", self.crate_name, self.extra) }
@@ -192,13 +194,22 @@ mod tests {
     fn call(s: &str) -> Option<Call> { Call::parse(&s.split(' ').map(OsString::from).collect::<Vec<_>>()) }
     #[test]
     fn a_library_call() {
-        let c = call("--crate-name a --edition=2024 src/lib.rs --crate-type lib --emit=dep-info,metadata,link -C debuginfo=2 -C extra-filename=-1f --out-dir t/debug/deps -C incremental=t/debug/incremental -L dependency=t/debug/deps --extern b=t/debug/deps/libb-2.rmeta -L native=x");
+        let c = call("--crate-name a --edition=2024 src/lib.rs --crate-type lib --emit=dep-info,metadata,link --target x86_64-pc-windows-msvc -C debuginfo=2 -C extra-filename=-1f --out-dir t/debug/deps -C incremental=t/debug/incremental -L dependency=t/debug/deps --extern b=t/debug/deps/libb-2.rmeta -L native=x");
         let c = c.as_ref();
         assert_eq!(c.and_then(Call::kind), Some(Kind::Lib));
         assert_eq!(c.map(Call::stem).as_deref(), Some("a-1f"));
         assert_eq!(c.map(|c| c.externs.len()), Some(1));
         assert_eq!(c.map(|c| c.native_dirs.len()), Some(1));
         assert_eq!(c.map(|c| c.root()), Some(Path::new("t/debug").join(crate::name::FOLDER)));
+    }
+    /// The lines of a function stand elsewhere in the objects for other targets, and nobody would see who holds an old one.
+    #[test]
+    fn a_library_for_another_target() {
+        let kind = |target: &str, emit: &str| call(&format!("--crate-name a src/lib.rs --crate-type lib --emit={emit} -C extra-filename=-1f --out-dir t/deps -C incremental=t/i --target {target}")).and_then(|c| c.kind());
+        for t in ["x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu", "aarch64-linux-android", "thumbv7em-none-eabihf", "wasm32-unknown-unknown"] { assert_eq!(kind(t, "dep-info,metadata,link"), None, "{t}"); }
+        assert_eq!(kind("aarch64-pc-windows-msvc", "dep-info,metadata,link"), Some(Kind::Lib));
+        // A check makes no objects.
+        assert_eq!(kind("x86_64-unknown-linux-gnu", "dep-info,metadata"), Some(Kind::Check));
     }
     /// Folders whose names begin with the letters of an escape: a lost backslash would give another folder without any error.
     #[test]

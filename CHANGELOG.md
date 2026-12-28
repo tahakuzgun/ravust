@@ -2,6 +2,10 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
+## Not released yet
+
+- A build for another target than Windows with Microsoft's tools could keep old code. After an edit inside a generic or `#[inline]` function, a crate above it could keep its copy of the old function. It happened with `--target` for Linux, Android, embedded devices or `x86_64-pc-windows-gnu`, and with a GNU toolchain. Ordinary Windows builds and WebAssembly weren't affected. The crates above an edit are compiled now for such targets. If you built for one with 0.1.0 or 0.1.1, run `cargo clean` once.
+
 ## 0.1.1 (27 December 2026)
 
 - A program could crash at its start with `0xc0000005`, before `main`. It happened when your own crate called `LoadLibraryExW`, `GetStdHandle`, `WriteFile`, `FatalAppExitW` or `ExitProcess` through a package such as `windows-sys` and the packages were linked into a file of their own. With 0.1.0, `RAVUST_ONCE=0` avoids it ([#26](https://github.com/tahakuzgun/ravust/issues/26)).
