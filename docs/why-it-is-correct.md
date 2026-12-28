@@ -124,7 +124,13 @@ of the compiler. What is in another form (compressed, partly in a file of its ow
 crate is compiled. A library for any other target is never kept above an edit (`tests/other_targets.rs`).
 
 On Linux rustc makes each program and each macro of the project itself. New line numbers are not written into finished code there: who holds a line that moved is
-compiled. A macro outside the list of known ones can always read files, so the crates that use it are compiled when a file of the project has changed.
+compiled.
+
+What a macro for Linux asks the system for doesn't say whether it can open a file: Rust's library reads the macro's own file for a backtrace, so every macro
+asks for `open64`. There Ravust reads all of the macro's code (`src/calls.rs`) and follows who leads to a function of the system that isn't known to be harmless.
+When only the backtrace and the random numbers of Rust's library do, the macro can only compute. It counts as one that can read everything when any other code
+leads there, when such a function is found through a table in the data, when it goes into the system without the C library, when its names were removed, for any
+processor but x86-64, and for everything else that isn't as expected.
 
 Excluded are `const` and `async` functions, functions that return `impl Trait`, `#[inline(always)]`, and functions with an
 unknown attribute. The compiler evaluates them, or a type depends on them, or they are copied without a function of their

@@ -117,6 +117,9 @@ impl Project {
     }
 }
 
+/// Does the tool link programs here? Elsewhere rustc makes them, and the log says nothing about them.
+const LINKS: bool = cfg!(windows);
+
 /// (what, file, from, to, line of the output that must change, may the dependents be kept?)
 const EDITS: &[(&str, &str, &str, &str, &str, bool)] = &[
     ("plain body", "base/src/lib.rs", "fn plain() -> u32 { 1 }", "fn plain() -> u32 { 2 }", "plain 2", true),
@@ -146,7 +149,6 @@ const EDITS: &[(&str, &str, &str, &str, &str, bool)] = &[
 ];
 
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn every_edit_gives_the_program_of_a_full_build() {
     let p = Project::new("edits");
     p.both();
@@ -159,7 +161,7 @@ fn every_edit_gives_the_program_of_a_full_build() {
         assert!(out.lines().any(|l| l == *line), "{what}: no line {line:?} in\n{out}");
         let dependent = if file.starts_with("middle") { "app Linked" } else { "middle Lib" };
         let was_kept = log.lines().any(|l| l.starts_with(dependent) && (l.ends_with("kept") || l.ends_with("linked again")));
-        assert_eq!(was_kept, *kept, "{what}:\n{log}");
+        if LINKS || dependent != "app Linked" { assert_eq!(was_kept, *kept, "{what}:\n{log}"); }
         println!("{what}: {}", if was_kept { "kept" } else { "rebuilt" });
         let (_, log, _) = p.cargo("with", true);
         assert!(log.is_empty(), "{what}: a second build is not idle\n{log}");
@@ -167,7 +169,6 @@ fn every_edit_gives_the_program_of_a_full_build() {
 }
 
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn an_error_in_between_costs_nothing() {
     let p = Project::new("error");
     p.both();
@@ -176,7 +177,7 @@ fn an_error_in_between_costs_nothing() {
     assert!(!ok && err.contains("mismatched types"), "{err}");
     p.change("base/src/lib.rs", "{ \"no\" }", "{ 2 }");
     let (log, _) = p.both();
-    assert!(log.contains("middle Lib: kept") && log.contains("app Linked: linked again"), "{log}");
+    assert!(log.contains("middle Lib: kept") && (!LINKS || log.contains("app Linked: linked again")), "{log}");
 }
 
 /// The base crate stops using generic functions whose machine code it had made for everybody. Crates above use some of
@@ -275,7 +276,6 @@ fn other_targets_are_left_to_rustc() {
 
 /// `cargo check`: dependents are kept in the same way, and every error and warning still appears.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn check_finds_the_same_errors() {
     let p = Project::new("check");
     // Metadata points into the text of an exported macro, so the crates above follow when one moves. Here it stands above the edits.
@@ -319,7 +319,6 @@ fn check_finds_the_same_errors() {
 
 /// What `cargo check` says about a crate above names lines of the one below as they are now.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn check_names_the_lines_of_now() {
     let p = Project::new("lines-in-check");
     // Metadata points into the text of an exported macro, so the crates above follow when one moves. Here it stands above the edits.
@@ -382,7 +381,6 @@ fn a_warning_that_shows_a_crate_below() {
 /// Only the crates that contain a changed generic body are compiled again. The others stay, and a crate that is compiled
 /// afterwards must still accept all of them together.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn only_users_of_a_changed_body_are_compiled() {
     let p = Project::new("users");
     p.write("Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"base\", \"middle\", \"app\", \"derive\", \"side\", \"over\"]\n");
@@ -405,7 +403,7 @@ fn only_users_of_a_changed_body_are_compiled() {
     p.change("base/src/lib.rs", "helper(), 1)", "helper(), 222)");
     let (log, out) = p.both();
     assert!(out.contains("generic \"x\" 1 222") && says(&log, "base Lib", "crates use it"), "{log}{out}");
-    assert!(says(&log, "side Lib", "kept") && says(&log, "over Lib", "kept") && says(&log, "middle Lib", "it contains code that changed below") && says(&log, "app Linked", "compiled"), "{log}");
+    assert!(says(&log, "side Lib", "kept") && says(&log, "over Lib", "kept") && says(&log, "middle Lib", "it contains code that changed below") && (!LINKS || says(&log, "app Linked", "compiled")), "{log}");
     // A crate above both of them is compiled by rustc against new, renewed and kept metadata.
     p.change("app/src/main.rs", "fn app() -> usize {", "fn app() -> usize { let _more = middle::plain() + side::number();");
     p.both();
@@ -498,7 +496,6 @@ fn a_crate_that_overtakes_the_one_below_still_follows_it() {
 
 /// Should kept crates ever not fit together, one build fails, and the next one starts from nothing.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn crates_that_do_not_fit_are_dropped() {
     let p = Project::new("unfit");
     p.both();
