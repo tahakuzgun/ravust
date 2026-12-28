@@ -1,5 +1,6 @@
 """First full build of every bench project (idle priority, 4 jobs)."""
-import os, sys, run
+import os, sys
+if os.name == 'nt': import run  # its jobs are those of Windows
 H = os.path.dirname(os.path.abspath(__file__))
 P = {'mini': ['build'], 'mini2': ['build'], 'ripgrep': ['build'], 'bevy': ['build', '--example', 'breakout'], 'nushell': ['build']}
 def env(extra=None):

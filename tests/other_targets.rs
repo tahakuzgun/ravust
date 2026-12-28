@@ -11,6 +11,8 @@ const MIDDLE: &str = "pub fn show() -> u32 { let (a, b) = base::Pair(4u32).get()
 
 fn libraries(dir: &Path, name: &str, all: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).into_iter().flatten().map(|e| e.unwrap().path()) {
+        // An earlier state stays there to come back, and nothing is linked from it.
+        if e.ends_with(".ravust/versions") { continue; }
         if e.is_dir() { libraries(&e, name, all); } else if e.extension().is_some_and(|x| x == "rlib") && e.file_name().is_some_and(|n| n.to_string_lossy().starts_with(name)) { all.push(e); }
     }
 }

@@ -4,11 +4,15 @@
 //! There is no variable to switch one on: a wrong program is worse than a slow build. A part is switched on together with its tests.
 
 /// The crates of the project: those above an edit that nobody can see stay as they are, and earlier states come back (`wrapper.rs`).
-pub const ABOVE: bool = cfg!(windows);
+pub const ABOVE: bool = cfg!(any(windows, target_os = "linux"));
 /// What another build of this computer has compiled is taken from the store (`cold/unit.rs`).
 pub const STORE: bool = cfg!(windows);
 /// What a build script said and wrote is taken from there as well (`cold/script.rs`).
 pub const SCRIPTS: bool = cfg!(windows);
+
+/// A path as this system tells two of them apart. On Windows upper and lower case and the kind of slash say nothing. Elsewhere `Lib.rs` and
+/// `lib.rs` are two files, and a backslash is a letter like others.
+pub fn path(name: &str) -> String { if cfg!(windows) { name.replace('\\', "/").to_lowercase() } else { name.to_owned() } }
 
 /// The name of cargo's program in the list of processes.
 pub const CARGO: &str = if cfg!(windows) { "cargo.exe" } else { "cargo" };

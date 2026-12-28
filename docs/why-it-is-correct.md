@@ -118,8 +118,13 @@ this holds:
 * Exported macros have not moved, not even by a byte, the source files have the same order in the metadata, and no macro
   makes an exported macro. Metadata of a dependent points into the text of a macro by file number and position.
 
-Only the debug information of Microsoft's format (CodeView) is read. A library with DWARF in it, as other targets have, is never kept above an
-edit: a file's name is cut in two there, and no line of a changed function would be found (`tests/other_targets.rs`).
+The debug information is read in Microsoft's format (CodeView) and, in objects for Linux that are made on Linux, in DWARF (`src/dwarf.rs`). There the lines
+stand in the line tables and beside each function, variable and inlined call, and the name of a file is put together from its folder and the folder
+of the compiler. What is in another form (compressed, partly in a file of its own, a table that belongs to nothing) counts as not known, and the
+crate is compiled. A library for any other target is never kept above an edit (`tests/other_targets.rs`).
+
+On Linux rustc makes each program and each macro of the project itself. New line numbers are not written into finished code there: who holds a line that moved is
+compiled. A macro outside the list of known ones can always read files, so the crates that use it are compiled when a file of the project has changed.
 
 Excluded are `const` and `async` functions, functions that return `impl Trait`, `#[inline(always)]`, and functions with an
 unknown attribute. The compiler evaluates them, or a type depends on them, or they are copied without a function of their

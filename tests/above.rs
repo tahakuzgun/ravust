@@ -3,6 +3,7 @@
 
 mod small;
 use small::Project;
+use std::fs;
 
 const LIB: &str = "base/src/lib.rs";
 /// With this in a crate the place of a constant can matter.
@@ -14,7 +15,6 @@ fn has_record() -> bool { String::from_utf8_lossy(&std::process::Command::new("r
 
 /// The crates above stay as they are, and the program is the one of a full build.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn edits_that_nothing_above_can_notice() {
     let show = "pub fn show() -> String { format!(\"{} {} {}\", base::X, base::first(&[7, 8]), base::here()) }";
     let base = format!("{HERE}// here\npub const X: u32 = 3;\n// there\npub fn first(x: &[u32]) -> u32 {{ x[0] }}\n");
@@ -64,7 +64,6 @@ fn values_that_hold_their_place() {
 /// Edits where the text finds a difference and the compiler puts the same into the metadata; and beside them the ones that look alike and
 /// change the program above.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn what_the_compiler_puts_into_the_metadata_decides() {
     let other = "#[macro_export] macro_rules! nothing { ($($t:tt)*) => { let _ = stringify!($($t)*); } }\n#[macro_export] macro_rules! make { ($v:expr) => { impl crate::V for crate::S { const V: u32 = $v; } } }\n#[macro_export] macro_rules! held { () => { impl crate::V for u8 { const V: u32 = crate::HELD; } } }\n#[macro_export] macro_rules! reexport { ($p:path) => { pub use $p; } }\n";
     let base = "pub trait V { const V: u32; }\npub struct S;\nmod x { pub fn n() -> u32 { 1 } } mod y { pub fn n() -> u32 { 2 } }\n/* In the root it could write a star, and then every private name there counts. */ pub mod out { other::reexport!(crate::x::n); }\npub fn a() -> u32 { other::nothing!(one); BASE as u32 }\npub fn b() { other::make!(4); other::held!(); }\nconst HELD: u32 = 1;\n#[derive(Default)] pub struct Field { a: u8 }\nfn q(x: u32) -> u32 { x }\npub fn c() -> u32 { q(1) }\nconst BASE: u32 = 4;\nstruct Alone(u32);\npub fn g<T: Copy>(_: T) -> u32 { p(3) }\nfn p(x: u32) -> u32 { x }\n";
@@ -117,7 +116,6 @@ fn the_record_goes_into_another_folder() {
 /// The crate above keeps the metadata it was compiled with, and that is the kept one. When something else has it compiled days later, all
 /// crates still have to fit together, and it has to find what the source says now.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn what_was_kept_fits_when_something_above_is_compiled_later() {
     let base = "/// one\n#[derive(Clone)] pub struct S(pub u32);\npub fn a() -> S { let _ = seen!(one); S(q(1)) }\nfn q(x: u32) -> u32 { x }\npub fn g<T>(_: T) -> u32 { 5 }\n";
     let lib = format!("macro_rules! seen {{ ($a:ident) => {{ stringify!($a) }} }}\n{base}");
@@ -141,7 +139,6 @@ fn what_was_kept_fits_when_something_above_is_compiled_later() {
 
 /// The outside of a library of macros says nothing about what its macros write. The record of its metadata is never asked.
 #[test]
-#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn another_macro_with_the_same_outside_compiles_its_users() {
     let make = "use proc_macro::TokenStream;\n#[proc_macro] pub fn number(_: TokenStream) -> TokenStream { text().parse().unwrap() }\nfn text() -> &'static str { \"1\" }\n";
     let p = Project::new("a macro of another crate", "a", "pub fn a() -> u32 { make::number!() }\n", "pub fn show() -> String { base::a().to_string() }",
@@ -181,4 +178,31 @@ fn a_macro_in_a_body_writes_an_exported_macro() {
     assert_eq!(p.both(), ("4".to_owned(), None));
     p.change(LIB, "make!(4)", "make!(5)");
     assert_eq!(p.both(), ("5".to_owned(), None));
+}
+
+/// Should kept crates ever not fit together under a program, that build fails, and the next one starts from nothing. On Linux rustc makes the
+/// program itself, and somebody has to hear what it says.
+#[test]
+fn a_program_above_crates_that_do_not_fit() {
+    let p = Project::new("unfit below", "a", "pub fn n() -> u32 { 1 }\n", "pub fn show() -> String { base::n().to_string() }\n", &[]);
+    assert_eq!(p.both(), ("1".to_owned(), None));
+    let units = || fs::read_dir(p.root.join("with/debug/.ravust")).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+    let unit = |name: &str| units().into_iter().find(|u| u.file_name().unwrap().to_str().unwrap().starts_with(name)).unwrap();
+    let out = |name: &str| std::path::PathBuf::from(fs::read_to_string(unit(name).join("out")).unwrap());
+    let hash = fs::read(out("base-")).unwrap()[24..40].to_vec();
+    // `middle` was made with another `base`, as far as its metadata says. Same size and time, in the kept copy too.
+    let kept = unit("middle-");
+    for ext in ["rmeta", "rlib"] {
+        let shown = out("middle-").with_extension(ext);
+        let from = kept.join(shown.file_name().unwrap());
+        let (mut data, time) = (fs::read(&from).unwrap(), fs::metadata(&from).unwrap().modified().unwrap());
+        let at: Vec<usize> = (0..data.len() - 16).filter(|i| data[*i..*i + 16] == hash[..]).collect();
+        assert_eq!(at.len(), 1);
+        data[at[0]] ^= 0xff;
+        for f in [&from, &shown] { let _ = fs::remove_file(f); fs::write(f, &data).unwrap(); fs::File::options().write(true).open(f).unwrap().set_modified(time).unwrap(); }
+    }
+    p.write("app/src/main.rs", "fn main() { println!(\"{}!\", middle::show()); }\n");
+    assert!(!p.succeeds(true), "the example shows nothing");
+    assert!(!units().iter().any(|u| u.join("state.json").is_file()), "nothing was dropped");
+    assert_eq!(p.both(), ("1!".to_owned(), None));
 }

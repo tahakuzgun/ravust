@@ -186,7 +186,23 @@ static SEEN: std::sync::Mutex<BTreeMap<PathBuf, (u128, String)>> = std::sync::Mu
 
 pub fn now() -> u128 { std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()) }
 
-/// Can the compiler, which began at `start`, have read something else than what the file holds now (`id`)? Then its result says nothing
+/// When this process began. What cargo waited for was written before.
+static BEGUN: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+pub fn note_begin() { BEGUN.get_or_init(now); }
+
+/// The time to compare those of files with ([`saved_since`]), taken right before a compiler starts. On Linux the clock for files goes on in
+/// steps of up to 10 ms, so a file that is saved now can have a time from before now. This one is of the same clock. And what a build script
+/// has just written must not look as if it came later, so when this process is younger than a step, it waits for the next.
+pub fn begin() -> u128 {
+    let begun = *BEGUN.get_or_init(now);
+    for _ in 0..100 {
+        match ravust_os::file_clock() { None => return now(), Some(t) if t > begun => return t, Some(_) => std::thread::sleep(std::time::Duration::from_micros(300)) }
+    }
+    // Somebody has set the clock back.
+    ravust_os::file_clock().unwrap_or_else(now)
+}
+
+/// Can the compiler, which began at `start` (see [`begin`]), have read something else than what the file holds now (`id`)? Then its result says nothing
 /// about the file, and nobody may keep it.
 ///
 /// The time of a file does not tell this alone: who moves a file here, or copies one with its time, brings an old time along. The system also

@@ -10,7 +10,7 @@
   python .github/scripts/ci.py exe                  target/release/ravust.exe as it is given to others, without the paths of this computer
   python .github/scripts/ci.py paths <ravust.exe>   whether a program holds a path of this computer
 
-On Linux the program is `ravust`, and `audit` does not work there yet, because it reads the objects of Windows.
+On Linux the program is `ravust`.
 `audit`, `random` and `compare` need a program: `--tool <ravust.exe>`, and `compare` takes `--main <ravust.exe>` as well. `--out <file>` keeps the result as JSON.
 The exit code is 1 when something is wrong. Nothing here changes a setting of cargo or touches the store you use every day."""
 import argparse, glob, json, os, re, shutil, signal, subprocess, sys, time

@@ -67,7 +67,7 @@ impl Two {
         for v in ["RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS", "CARGO_INCREMENTAL", "CLIPPY_CONF_DIR", "CLIPPY_ARGS"] { c.env_remove(v); }
         let o = c.output().unwrap();
         // The order in which crates end differs from run to run, and the two target folders have other names.
-        let text = String::from_utf8_lossy(&o.stderr).replace(&format!("\\{target}\\"), "\\target\\");
+        let text = String::from_utf8_lossy(&o.stderr).replace(&format!("{0}{target}{0}", std::path::MAIN_SEPARATOR), "/target/");
         let mut said: Vec<String> = Vec::new();
         for l in text.lines().filter(|l| !["Checking", "Compiling", "Finished", "Blocking", "Locking", "Documenting", "Generated"].iter().any(|s| l.trim_start().starts_with(s))) {
             // The last line of all belongs to no message, and stands behind the crate that ended last.
