@@ -41,6 +41,8 @@ struct Unit {
     lto: bool,
     /// `cargo check`: only metadata is made and nothing is linked, whatever kind of crate it is.
     check: bool,
+    /// What a macro was made from, in names that are the same on every computer. A linker writes other bytes on each.
+    made_from: Option<String>,
 }
 
 /// Stands for the kind of crate in what is noted about a check.
@@ -219,18 +221,21 @@ impl Unit {
     }
 
     /// Does this result depend on something of this computer that no key can hold?
-    fn is_local(&self) -> bool {
-        self.is_linked() || self.key.iter().any(|k| k == "target-cpu=native" || k == "tune-cpu=native") || self.has_unknown_macros()
-    }
+    fn is_local(&self) -> bool { self.is_linked() || self.is_native() || self.has_unknown_macros() }
+
+    /// The word stands for whatever this processor can do.
+    fn is_native(&self) -> bool { self.key.iter().any(|k| k == "target-cpu=native" || k == "tune-cpu=native") }
 
     /// Everything that enters the crate apart from the files its source names. `read`: see [`Self::read`].
-    fn key(&self, rustc: &Path, home: &Home, read: Option<&str>) -> Option<String> {
+    fn key(&mut self, rustc: &Path, home: &Home, read: Option<&str>) -> Option<String> {
+        // What only this computer has.
+        let mut mine = Vec::new();
         let here = std::env::current_dir().ok()?.to_str()?.to_owned();
         let mut parts = vec![store::FORMAT.to_owned(), if home.everywhere { everywhere::compiler(&store::root()?, rustc)? } else { store::compiler(rustc)? }, home.leave(here), format!("{:?}", self.whose)];
         if home.everywhere {
             // The compiler's content tells the systems apart already. Said aloud, because Windows and Linux may never take each other's results.
             parts.push(format!("{} {} {}", everywhere::FORMAT, std::env::consts::OS, std::env::consts::ARCH));
-            if self.is_local() { parts.push(everywhere::computer(&store::root()?)?); }
+            if self.is_local() { mine.push(everywhere::computer(&store::root()?)?); }
         }
         parts.extend(self.key.iter().map(|k| home.leave(k.clone())));
         if let Some(read) = read {
@@ -250,16 +255,32 @@ impl Unit {
             let inside = if only && !meta.is_file() && path.extension().is_some_and(|e| e == "rlib") { crate::objects::metadata_in(path) } else { None };
             parts.push(format!("{name} {}", match inside { Some(m) => blake3::hash(&m).to_hex().to_string(), None => id(if only && meta.is_file() { &meta } else { path })? }));
         }
-        // The word stands for whatever this processor can do, and the store may have come from another one.
-        if self.key.iter().any(|k| k == "target-cpu=native" || k == "tune-cpu=native") { parts.push(std::env::var("PROCESSOR_IDENTIFIER").ok()?); }
+        // The store may have come from another one.
+        if self.is_native() { parts.push(std::env::var("PROCESSOR_IDENTIFIER").ok()?); }
         if self.is_linked() || self.program && self.lto {
             // The linker takes the machine code of every library below, not only of the direct ones.
             for d in &self.dep_dirs { parts.push(if d.file_name().is_some_and(|n| n == "deps") && let Some(l) = self.below() { by_content(&l)? } else { libraries_by_content(d)? }); }
-            parts.push(store::tools());
+            if home.everywhere { mine.push(store::tools()); } else { parts.push(store::tools()); }
         }
         if self.program { parts.push("program".into()); if !self.lto { parts.push(store::tools()); } }
         for (k, v) in variables() { parts.push(format!("{k}={}", home.leave(v))); }
-        Some(store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>()))
+        let hash = |parts: &[String]| store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>());
+        // One that may read files, or is made for this processor, is known by its bytes only.
+        self.made_from = (home.everywhere && self.kind == "proc-macro" && !self.is_native() && !self.has_unknown_macros()).then(|| hash(&parts));
+        parts.extend(mine);
+        Some(hash(&parts))
+    }
+
+    /// Notes for the crates above what a macro was made from. They ask for that instead of its bytes ([`id`]), so they have the same key on every
+    /// computer. Not for one that holds something of this computer (`bound`).
+    fn note_made_from(&self, made: &store::Made) {
+        let Some(from) = self.made_from.as_ref().filter(|_| !made.bound) else { return };
+        let mut parts = vec!["made from".to_owned(), from.clone()];
+        parts.extend(made.inputs.iter().map(|(p, i)| format!("{p} {}", i.hash)));
+        parts.extend(made.env.iter().map(|(k, v)| format!("{k}={v:?}")));
+        let file = self.out.join(format!("{}{}{}{}", std::env::consts::DLL_PREFIX, self.name, self.extra, std::env::consts::DLL_SUFFIX));
+        let Some(stamp) = stamp(&file) else { return };
+        let _ = crate::state::write_atomic(&was(&file), format!("{:?}\n{}", Some(stamp), store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>())).as_bytes());
     }
 }
 
@@ -650,7 +671,7 @@ pub fn taken_or_made(rustc: &OsString, raw: &[OsString], set_up: &dyn Fn(&mut Co
     let begun = std::time::Instant::now();
     let _t = crate::state::timed("store", &u.name);
     let take = |made: store::Made| match u.restore(&store::entry(root, &made.entry), &made.entry, &made.home, names, true) {
-        Ok(said) => { log(&format!("{} {}: taken in {} ms", u.name, u.kind, begun.elapsed().as_millis())); Ok((0, said, None)) }
+        Ok(said) => { u.note_made_from(&made); log(&format!("{} {}: taken in {} ms", u.name, u.kind, begun.elapsed().as_millis())); Ok((0, said, None)) }
         // The next build finds the crate not finished and makes it.
         Err(e) if ANNOUNCED.load(std::sync::atomic::Ordering::Relaxed) => { eprintln!("{NAME}: {} could not be put into its folder: {e}. Please build again.", u.name); Ok((101, String::new(), None)) }
         Err(e) => Err(format!("the kept files cannot be used: {e}")),
@@ -941,6 +962,7 @@ impl Unit {
         let to = store::entry(root, &made.entry);
         if !to.is_dir() { fs::create_dir_all(to.parent().unwrap_or(root)).and_then(|()| fs::rename(make, &to)).map_err(text)?; }
         let entry = made.entry.clone();
+        self.note_made_from(&made);
         store::keep(root, key, made).map_err(text)?;
         Ok(entry)
     }
@@ -949,10 +971,12 @@ impl Unit {
     fn names_this_computer(&self, make: &Path, home: &Home) -> std::io::Result<Option<String>> {
         for e in fs::read_dir(make)?.filter_map(Result::ok) {
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".d") || store::is_ours(&e.file_name()) { continue; }
+            // What is linked names its own file with the debug information, which is all about places.
+            if name.ends_with(".d") || self.is_linked() && name.ends_with(".pdb") || store::is_ours(&e.file_name()) { continue; }
             let data = fs::read(e.path())?;
+            let itself = |end: usize| self.is_linked() && make.file_name().and_then(|n| n.to_str()).is_some_and(|key| data.get(end..end + key.len() + 6).is_some_and(|t| t.eq_ignore_ascii_case(format!("\\make\\{key}").as_bytes())));
             let mut folder = None;
-            home.named(&data, |f, _| { folder.get_or_insert_with(|| f.to_owned()); });
+            home.named(&data, |f, end| if !itself(end) { folder.get_or_insert_with(|| f.to_owned()); });
             let folder = folder.or_else(|| home.spelled.iter().find(|(_, f, _)| everywhere::is_wide_in(&data, f)).map(|(_, f, _)| f.clone()));
             if let Some(f) = folder { return Ok(Some(format!("{name} names {f}"))); }
         }

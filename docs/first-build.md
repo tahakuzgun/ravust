@@ -167,8 +167,10 @@ only makes both computers give a package the same key and the same bytes. The fo
 key and, by `--remap-path-prefix`, in what rustc writes. A panic in a package then names `/ravust-cargo/registry/...` as its place, and a
 debugger has to be told where that is.
 
-These stay on the computer that made them: a result that still names a folder of it, build scripts and their runs, procedural macros and
-crates that use one which may open files, and everything made for `target-cpu=native`. A folder that a macro has turned into something else,
+These stay on the computer that made them: a result that still names a folder of it, build scripts and their runs, procedural macros, and
+everything made for `target-cpu=native`. The crates above a macro are the same on both when the macro is on Ravust's list of known ones, such
+as `serde_derive`: it counts by what it was made from, because a linker writes other bytes on each computer. Any other macro could read the
+name of the user, so the crates above it stay too. A folder that a macro has turned into something else,
 a hash for example, can only be noticed when rustc says that the variable was read.
 
 ## What is measured

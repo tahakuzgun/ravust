@@ -42,7 +42,13 @@ impl Computer {
         let log = self.root.join("log");
         let _ = fs::remove_file(&log);
         let target = self.root.join(app).join("target");
-        let out = Command::new("cargo").args(["build", "--offline"]).current_dir(self.root.join(app)).env("CARGO_TARGET_DIR", &target).env("CARGO_INCREMENTAL", "0")
+        // Microsoft's linker writes the time. Another one is told here to write something of this computer.
+        let path = if cfg!(windows) { std::env::var_os("PATH").unwrap() } else {
+            self.write("bin/cc", &format!("#!/bin/sh\nPATH=\"${{PATH#*:}}\" exec cc \"$@\" -Wl,--build-id=0x{:08x}\n", self.root.as_os_str().len()));
+            assert!(Command::new("chmod").arg("+x").arg(self.root.join("bin/cc")).status().unwrap().success());
+            std::env::join_paths(std::iter::once(self.root.join("bin")).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap()
+        };
+        let out = Command::new("cargo").args(["build", "--offline"]).current_dir(self.root.join(app)).env("CARGO_TARGET_DIR", &target).env("CARGO_INCREMENTAL", "0").env("PATH", path)
             .env_remove("CARGO_BUILD_RUSTC_WRAPPER").env("RUSTC_WRAPPER", env!("CARGO_BIN_EXE_ravust")).env("RAVUST_SHARED", self.root.join("shared"))
             .env("RAVUST_COLD_DIR", self.root.join("store")).env("RAVUST_COLD_LOG", &log).env("RAVUST_COLD_PACKAGES", self.root.join("packages")).env("RAVUST_COLD_PACK", "0").output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -68,6 +74,8 @@ impl Computer {
     }
 }
 
+fn walk(dir: &Path) -> Vec<PathBuf> { fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).flat_map(|p| if p.is_dir() { walk(&p) } else { vec![p] }).collect() }
+
 fn names(dir: &Path) -> BTreeSet<String> { fs::read_dir(dir).into_iter().flatten().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect() }
 
 fn two(test: &str, packages: &[(&str, &str, &str)], main: &str) -> [Computer; 2] { ["one", "another-with-a-longer-name"].map(|n| Computer::new(test, n, packages, main)) }
@@ -81,25 +89,31 @@ fn the_same_names_and_bytes() {
     let packages = [
         ("below", "", "pub fn first(l: &[u8]) -> u8 { l[0] }\npub fn all<T: Clone>(t: &[T]) -> Vec<T> { t.to_vec() }"),
         ("above", "[dependencies]\nbelow = \"1\"\n", "pub fn one() -> u8 { below::first(&below::all(&[1u8, 2])) }"),
+        // The linker writes other bytes on each computer, and the crate above still has one name. Only for a macro from the list of known ones, so it
+        // borrows a name from there. Another one could read the name of the user.
+        ("educe", "[lib]\nproc-macro = true\n", "#[proc_macro]\npub fn number(_: proc_macro::TokenStream) -> proc_macro::TokenStream { \"40 + 2\".parse().unwrap() }"),
+        ("uses", "[dependencies]\neduce = \"1\"\n", "pub fn number() -> u8 { educe::number!() }"),
         ("takes", "", "pub const TEXT: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/text.txt\"));"),
     ];
-    let all = two("same", &packages, "fn main() { println!(\"{} {}\", above::one(), takes::TEXT); }");
-    for c in &all { assert_eq!(c.build("first").0, "1 text\n"); }
-    for p in ["below", "above", "takes"] {
+    let all = two("same", &packages, "fn main() { println!(\"{} {} {}\", above::one(), uses::number(), takes::TEXT); }");
+    for c in &all { assert_eq!(c.build("first").0, "1 42 text\n"); }
+    for p in ["below", "above", "uses", "takes"] {
         let [a, b] = [0, 1].map(|i| all[i].kept(p));
         assert_eq!(a, b, "{p}");
         assert!(!is_bound(&a), "{p}");
         assert!(all[0].library(&a) == all[1].library(&b), "{p} has other bytes");
         for c in &all { let folder = c.root.to_str().unwrap().as_bytes(); assert!(!c.library(&a).iter().any(|d| d.windows(folder.len()).any(|w| w == folder)), "{p} names a folder"); }
     }
+    let macros = [0, 1].map(|i| { let d = all[i].root.join("first/target"); walk(&d).into_iter().find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().contains("educe-") && n.to_string_lossy().ends_with(std::env::consts::DLL_SUFFIX))).unwrap() });
+    assert!(fs::read(&macros[0]).unwrap() != fs::read(&macros[1]).unwrap(), "the macros are the same file, so this shows nothing");
     // The next project on the same computer takes them, and cargo finds its files in the right places.
     let (said, log) = all[1].build("second");
-    assert_eq!((said.as_str(), log.matches(" lib: taken").count()), ("1 text\n", 3), "{log}");
+    assert_eq!((said.as_str(), log.matches(" lib: taken").count()), ("1 42 text\n", 4), "{log}");
     assert_eq!(all[1].build("second").1, "", "built again");
     // An edit of a file that was taken in is noticed. Cargo itself never looks at such a file again, so in a new folder.
     all[1].write("packages/takes/src/text.txt", "new");
     fs::remove_dir_all(all[1].root.join("second/target")).unwrap();
-    assert_eq!(all[1].build("second").0, "1 new\n");
+    assert_eq!(all[1].build("second").0, "1 42 new\n");
 }
 
 /// The folder in the program itself, in plain letters and in those of Windows, and what is made of it: good for one computer only.
@@ -118,6 +132,24 @@ fn a_folder_in_the_program() {
         let [a, b] = [0, 1].map(|i| all[i].kept(p));
         assert!(is_bound(&a) && is_bound(&b), "{p} would be given to the other computer");
         assert!(a.values().flatten().all(|k| !b.values().flatten().any(|l| l.2 == k.2)), "{p}: two results with one name");
+    }
+}
+
+/// A macro that has its folder in it can give every crate above another number.
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn a_folder_in_a_macro() {
+    let packages = [
+        ("displaydoc", "[lib]\nproc-macro = true\n", "const LENGTH: usize = env!(\"CARGO_MANIFEST_DIR\").len();\n#[proc_macro]\npub fn length(_: proc_macro::TokenStream) -> proc_macro::TokenStream { LENGTH.to_string().parse().unwrap() }"),
+        ("unknown", "[lib]\nproc-macro = true\n", "#[proc_macro]\npub fn one(_: proc_macro::TokenStream) -> proc_macro::TokenStream { \"1\".parse().unwrap() }"),
+        ("above_unknown", "[dependencies]\nunknown = \"1\"\n", "pub fn one() -> usize { unknown::one!() }"),
+        ("asks", "[dependencies]\ndisplaydoc = \"1\"\n", "pub fn length() -> usize { displaydoc::length!() }"),
+    ];
+    let all = two("macro", &packages, "fn main() { println!(\"{}\", asks::length() * above_unknown::one()); }");
+    for c in &all { for app in ["first", "second"] { assert_eq!(c.build(app).0, format!("{}\n", c.root.join("packages/displaydoc").as_os_str().len())); } }
+    for p in ["asks", "above_unknown"] {
+        let [a, b] = [0, 1].map(|i| all[i].kept(p).into_values().flatten().map(|k| k.0).collect::<BTreeSet<_>>());
+        assert!(a.is_disjoint(&b), "{p} {a:?}");
     }
 }
 
