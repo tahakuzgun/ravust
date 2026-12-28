@@ -306,6 +306,9 @@ impl Job<'_> {
         true
     }
 
+    /// `CARGO_PRIMARY_PACKAGE` says who was named with `-p`. rustc has the name only to propose it for a misspelt one, so it does not count for rustc. A source
+    /// that reads it has it in the dep-info ([`State::env`]), and a macro that may read it has it in what [`crate::beside::here`] compares. Clippy asks for it
+    /// (`--no-deps`), and nobody knows what another program in the compiler's place does.
     fn around(&self) -> Option<Around> {
         let mut h = blake3::Hasher::new();
         let mut line = |s: &str| { h.update(&(s.len() as u64).to_le_bytes()).update(s.as_bytes()); };
@@ -313,9 +316,11 @@ impl Job<'_> {
         line(&self.rustc.to_string_lossy());
         if let Some((size, time)) = state::stamp(Path::new(self.rustc)) { line(&format!("{size} {time}")); }
         line(&std::env::current_dir().ok()?.to_string_lossy());
+        let is_rustc = Path::new(self.rustc).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("rustc"));
         let mut env: Vec<(String, String)> = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).filter(|(k, _)| {
             (k.starts_with("CARGO") || k.starts_with("RUST") || k.starts_with("CLIPPY") || k == "OUT_DIR") && !k.starts_with("CARGO_TERM_") && !k.starts_with("CARGO_BUILD_") && !k.starts_with("CARGO_REGISTR")
                 && !matches!(k.as_str(), "RUSTC_WRAPPER" | "CARGO_MAKEFLAGS" | "CARGO_HOME" | "CARGO_TARGET_DIR" | "CARGO_INCREMENTAL" | "RUST_LOG" | "RUST_BACKTRACE" | "RUST_LIB_BACKTRACE" | "RUST_RECURSION_COUNT")
+                && !(is_rustc && k == "CARGO_PRIMARY_PACKAGE")
         }).collect();
         env.sort();
         for (k, v) in env { line(&k); line(&v); }
