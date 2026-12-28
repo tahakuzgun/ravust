@@ -146,11 +146,31 @@ pub fn stamp(path: &Path) -> Option<(u64, u128)> {
     Some((m.len(), if time == SHARED { nanos(m.created()).unwrap_or(time) } else { time }.as_nanos()))
 }
 
+/// Below the tool's folder in a target folder: what large files held, see [`hash_large`].
+pub const NOTES: &str = "contents";
+
 pub fn hash_file(path: &Path) -> Option<String> {
     let mut f = fs::File::open(path).ok()?;
     let (mut h, mut buf) = (blake3::Hasher::new(), vec![0u8; 1 << 18]);
     loop { let n = f.read(&mut buf).ok()?; if n == 0 { break; } h.update(&buf[..n]); }
     Some(h.finalize().to_hex().to_string())
+}
+
+/// The same as [`hash_file`], but a large file is read once. Whoever unpacks or copies one with its old time makes another one of the same size and time, so what is remembered
+/// counts only as long as the drive's own note of the last change is the same, too: nobody sets that one. `notes`: a folder that goes with `cargo clean`.
+pub fn hash_large(file: &Path, notes: &Path) -> Option<String> {
+    let known = || { let (size, time) = stamp(file)?; Some((size, time, if ravust_os::is_remote(file) { None } else { ravust_os::change_time(file) })) };
+    let is = known()?;
+    let (size, time, Some(changed)) = is else { return hash_file(file) };
+    if size <= 4 << 20 { return hash_file(file); }
+    let note = notes.join(&blake3::hash(std::path::absolute(file).ok()?.to_string_lossy().as_bytes()).to_hex()[..32]);
+    let head = format!("{size} {time} {changed} ");
+    if let Ok(t) = fs::read_to_string(&note) && let Some(hash) = t.strip_prefix(&head).filter(|h| h.len() == 64) { return Some(hash.to_owned()); }
+    let begun = now();
+    let hash = hash_file(file)?;
+    // What was written a moment ago can be written again before the clock goes on.
+    if changed.saturating_add(crate::slots::CLOCK) < begun && known() == Some(is) { let _ = fs::create_dir_all(notes).and_then(|()| write_atomic(&note, format!("{head}{hash}").as_bytes())); }
+    Some(hash)
 }
 
 /// Identity of a file now. A file that kept size and time since `known` is taken as unchanged, like cargo does.
@@ -202,7 +222,9 @@ fn behind(file: &Path, exact: bool) -> u128 {
 }
 
 /// Hash over names and contents of a folder tree.
-pub fn hash_tree(dir: &Path, h: &mut blake3::Hasher, only_files: bool) {
+///
+/// A static library of C can have hundreds of megabytes, and every crate above asks for it. So the hash of a large file is remembered in `notes` ([`hash_large`]).
+pub fn hash_tree(dir: &Path, h: &mut blake3::Hasher, only_files: bool, notes: &Path) {
     /// Paths in the order in which they count, and whether it is a file. `None`: a folder that is not there.
     fn walk(dir: &Path, only_files: bool, to: &mut Vec<Option<(PathBuf, bool)>>) {
         let Ok(list) = fs::read_dir(dir) else { to.push(None); return };
@@ -220,10 +242,7 @@ pub fn hash_tree(dir: &Path, h: &mut blake3::Hasher, only_files: bool) {
     let parts = with_threads(&all, 2, |e| {
         let Some((p, is_file)) = e else { return b"missing".to_vec() };
         let mut part = p.to_string_lossy().as_bytes().to_vec();
-        if *is_file && let Some((size, time)) = stamp(p) {
-            // Large files (static libraries) by size and time, the rest by content.
-            if size > 4 << 20 { part.extend(size.to_le_bytes()); part.extend(time.to_le_bytes()); } else { part.extend(hash_file(p).unwrap_or_default().as_bytes()); }
-        }
+        if *is_file { part.extend(hash_large(p, notes).unwrap_or_default().as_bytes()); }
         part
     });
     for p in parts { h.update(&p); }

@@ -108,6 +108,7 @@ impl Unit {
         let mut u = Self { whose, program, ..Self::default() };
         let mut test = false;
         let mut linked_with = false;
+        let mut from_outside: Vec<(usize, PathBuf)> = Vec::new();
         let mut i = 0;
         while i < args.len() {
             // `-C x`, `-Cx`, `--flag x` and `--flag=x` become a pair.
@@ -130,7 +131,7 @@ impl Unit {
                     if kind == "dependency" { u.dep_dirs.push(dir.into()); u.args.extend([flag, value.clone()]); continue; }
                     // The twin's name contains the identity of its content. Any other folder counts by path and files.
                     let dir = PathBuf::from(dir);
-                    let (dir, files) = match twin(&dir) { Some(t) => (t, String::new()), None => { let f = libraries(&dir); (dir, f) } };
+                    let (dir, files) = match twin(&dir) { Some(t) => (t, String::new()), None => { from_outside.push((u.key.len() + 2, dir.clone())); (dir, String::new()) } };
                     u.search.push(dir.clone());
                     let value = format!("{kind}={}", dir.to_str()?);
                     u.key.extend([flag.clone(), value.clone(), files]);
@@ -161,6 +162,8 @@ impl Unit {
             u.key.extend([flag.clone(), value]);
             u.args.extend(args[i - step..i].iter().cloned());
         }
+        // The output folder may come after `-L`.
+        for (at, dir) in from_outside { u.key[at] = libraries(&dir, &u.profile().join(crate::name::FOLDER).join(crate::state::NOTES)); }
         if u.check {
             matches!(u.kind.as_str(), "" | "bin" | "lib" | "rlib" | "proc-macro").then_some(())?;
             if u.kind.is_empty() && !test { return None; }
@@ -175,6 +178,9 @@ impl Unit {
     }
 
     fn has_unknown_macros(&self) -> bool { crate::beside::reaches_macros(self.externs.iter().map(|e| e.1.as_path()), self.dep_dirs.iter().map(PathBuf::as_path)) }
+
+    /// `target/debug` or `target/release`.
+    fn profile(&self) -> &Path { self.out.ancestors().skip(1).take(4).find(|p| p.join("build").is_dir()).unwrap_or(&self.out) }
 
     fn is_linked(&self) -> bool { !self.program && (self.kind == "bin" || self.kind == "proc-macro") }
 
@@ -285,11 +291,11 @@ const AS_IN: &str = "as in ";
 
 fn was(library: &Path) -> PathBuf { let mut n = library.as_os_str().to_owned(); n.push(".was"); n.into() }
 
-/// Names, sizes and times of the libraries in a folder outside the project.
-fn libraries(dir: &Path) -> String {
+/// Names and contents of the libraries in a folder outside the project.
+fn libraries(dir: &Path, notes: &Path) -> String {
     let mut l: Vec<String> = fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| matches!(e.to_str(), Some("lib" | "a" | "dll" | "so" | "dylib" | "o" | "obj"))))
-        .map(|p| format!("{} {:?}", p.display(), stamp(&p))).collect();
+        .map(|p| format!("{} {}", p.display(), crate::state::hash_large(&p, notes).unwrap_or_default())).collect();
     l.sort();
     l.join("\n")
 }

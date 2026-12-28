@@ -322,10 +322,10 @@ impl Job<'_> {
         let call = h.finalize().to_hex().to_string();
         let mut externs = Vec::new();
         for e in &self.call.externs { externs.push((e.to_string_lossy().into_owned(), identity(e)?)); }
-        let mut h = blake3::Hasher::new();
-        if let Some(out) = std::env::var_os("OUT_DIR") { state::hash_tree(Path::new(&out), &mut h, false); }
+        let (mut h, notes) = (blake3::Hasher::new(), self.call.root().join(state::NOTES));
+        if let Some(out) = std::env::var_os("OUT_DIR") { state::hash_tree(Path::new(&out), &mut h, false, &notes); }
         // The source can name a library too (`#[link]`), so the folders count without `-l`.
-        for d in &self.call.native_dirs { state::hash_tree(d, &mut h, true); }
+        for d in &self.call.native_dirs { state::hash_tree(d, &mut h, true, &notes); }
         Some(Around { call, externs, generated: h.finalize().to_hex().to_string() })
     }
 

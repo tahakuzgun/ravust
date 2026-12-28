@@ -2,6 +2,10 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
+## Not released yet
+
+- A program could keep the code of an older C library. This happened when a tool replaced a `.lib` with one of the same size and kept the file's old time, as `robocopy` or `tar` do. In your own crates it took a library of more than 4 MB, in packages any library outside the project. The content counts now.
+
 ## 0.1.1 (27 December 2026)
 
 - A program could crash at its start with `0xc0000005`, before `main`. It happened when your own crate called `LoadLibraryExW`, `GetStdHandle`, `WriteFile`, `FatalAppExitW` or `ExitProcess` through a package such as `windows-sys` and the packages were linked into a file of their own. With 0.1.0, `RAVUST_ONCE=0` avoids it ([#26](https://github.com/tahakuzgun/ravust/issues/26)).
