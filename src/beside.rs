@@ -197,9 +197,13 @@ enum Reads {
     Everything,
 }
 
-/// Variables in which `cmd`, PowerShell and Git Bash differ on one computer. A macro that wants one has its name inside, or gets it from the
-/// source; of 55 macros in use none has. So whoever goes from one shell to the other compiles nothing for it.
-const OF_THE_SHELL: [&str; 25] = [
+/// Cargo sets it for the crates that are named with `-p` and for no others.
+const NAMED: &str = "CARGO_PRIMARY_PACKAGE";
+
+/// Variables in which `cmd`, PowerShell and Git Bash differ on one computer, and [`NAMED`]. A macro that wants one has its name inside, or gets it from the
+/// source; of 55 macros in use none has. So whoever goes from one shell to the other, or names another crate, compiles nothing for it.
+const OF_THE_SHELL: [&str; 26] = [
+    NAMED,
     "PATH", "PATHEXT", "PSModulePath", "ACLOCAL_PATH", "CONFIG_SITE", "HOME", "HOSTNAME", "INFOPATH", "LANG", "MANPATH", "MINGW_CHOST", "MINGW_PACKAGE_PREFIX", "MINGW_PREFIX", "MSYSTEM_CARCH", "MSYSTEM_CHOST",
     "MSYSTEM_PREFIX", "ORIGINAL_PATH", "ORIGINAL_TEMP", "ORIGINAL_TMP", "PKG_CONFIG_PATH", "PKG_CONFIG_SYSTEM_INCLUDE_PATH", "PKG_CONFIG_SYSTEM_LIBRARY_PATH", "PLINK_PROTOCOL", "PS1", "SHELL",
 ];
@@ -295,7 +299,7 @@ impl Macros {
         if files.is_empty() { return Self::default(); }
         let remembered = |files: &[PathBuf], make: &dyn Fn() -> Self| {
             // Another version of this tool may see more in the same macro.
-            let version = format!("{} {}", crate::cold::store::FORMAT, crate::interface::RULES);
+            let version = format!("{} {} {}", crate::cold::store::FORMAT, crate::interface::RULES, OF_THE_SHELL.len());
             let name = hash(&files.iter().map(|f| format!("{} {:?}", f.display(), state::stamp(f))).chain([version]).collect::<Vec<_>>());
             let memory = memory.map(|m| m.join(format!("{}.macros", &name[..32])));
             if let Some(m) = memory.as_ref().and_then(|f| serde_json::from_slice(&fs::read(f).ok()?).ok()) { return m; }
@@ -334,6 +338,8 @@ impl Macros {
         let has = |text: &str| data.as_ref().is_none_or(|d| memchr::memmem::find(d, text.as_bytes()).is_some());
         let imports = data.as_deref().and_then(imports);
         self.variables.extend(OF_THE_SHELL.iter().filter(|n| has(n)).map(ToString::to_string));
+        // Who goes through all variables needs no name. A table that cannot be read could hold this function, too.
+        if imports.as_ref().is_none_or(|i| i.delayed || i.names.iter().any(|(_, n)| n.starts_with("GetEnvironmentStrings"))) { self.variables.insert(NAMED.to_owned()); }
         // The text can also come from a library in the macro, so the file itself is asked.
         let (computes, asks) = (imports.as_ref().is_some_and(|i| can_only_compute(i) && data.as_deref().is_some_and(|d| !finds_more(i, d, dll))), has(FOLDER_VARIABLE));
         if computes && !asks { return; }

@@ -147,6 +147,13 @@ harmless ones, all other variables count as well, and the files told below ("Tak
 Bash differ (`PATH`, `HOME`, `LANG` and others, `OF_THE_SHELL` in `src/beside.rs`) count in the same folder only when a macro or the source
 holds the name.
 
+`CARGO_PRIMARY_PACKAGE`, which cargo sets for the crates named with `-p`, counts less. rustc has the name only in the list from which it
+[proposes one](https://github.com/rust-lang/rust/blob/main/compiler/rustc_builtin_macros/src/env.rs) for a misspelt variable. A source that reads it (`option_env!`) has it in
+the dep-info. For macros it counts like the variables of a shell, and also when a macro can go through all variables (`GetEnvironmentStringsW` in its
+import table). Clippy [asks for it](https://github.com/rust-lang/rust/blob/main/src/tools/clippy/src/driver.rs) with `--no-deps`, so there, and for every other program in the compiler's place, it counts always.
+Not noticed: a macro that puts this name together at run time, or gets it from a `macro_rules!` of another crate (`paste!` with `env!` in it), because then the name stands
+neither in the macro nor in the source of the crate.
+
 A source file that was saved while rustc ran makes the result unusable for later, because nobody knows which version the
 compiler read.
 
