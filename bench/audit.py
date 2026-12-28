@@ -218,9 +218,18 @@ def explain_crate(old, new):
     wrong = [f'{n} is another one' for n in x.keys() & y.keys() if not x[n] & y[n]] + [f'{n} only in one' for n in (x.keys() ^ y.keys()) - moved]
     left = lambda l: {q for q in l if q[0] not in moved}
     return wrong + [f'unwinding of {q[0]} differs' for q in left(lx) ^ left(ly)], sorted(moved), sorted(bx ^ by)
+OF_RUST = set()
+def of_rust():
+    """What the libraries of the toolchain define. They stay as they are from build to build, so who takes code from there takes the same."""
+    if not OF_RUST and not WINDOWS:
+        folder = subprocess.run(['rustc', '--print', 'target-libdir'], env=prepare.env(), capture_output=True, text=True, check=True).stdout.strip()
+        for f in glob.glob(os.path.join(folder, '*.rlib')):
+            for n, b in members(open(f, 'rb').read()):
+                if n.endswith('.o'): OF_RUST.update(name for name, _, sec, seen in elf(b)[1] if seen and sec > 0)
+    return OF_RUST
 def same_code(names, where):
     """Is a piece of generic code the same in every crate that holds one of these symbols?"""
-    found = {}
+    found = {}; names = [n for n in names if n not in of_rust()]
     for b in where:
         if not any(n.encode() in b for n in names): continue
         for n, v in Object(b).content()[0].items(): found.setdefault(n, []).append(v)
