@@ -275,6 +275,12 @@ fn limit() -> u64 {
 /// another one drops. Whoever goes back to it finds only half of it.
 const STOOD: u64 = 60;
 
+/// The crate is no longer in this folder, and its earlier states are for nobody.
+pub fn forget(root: &Path, dir: &Path) {
+    let unit = dir.file_name().unwrap_or_default().to_string_lossy();
+    for e in entries(root).into_iter().filter(|e| e.unit == unit) { let _ = state::remove_folder(&e.path.join("objects")); let _ = fs::remove_dir_all(&e.path); }
+}
+
 /// Holds the limit. What stood for a long time goes later than what was typed over after a minute. The two that were put away last stay in
 /// any case: somebody goes to and fro between them.
 fn tidy(root: &Path, unit: &str) {
