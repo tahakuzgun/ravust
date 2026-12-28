@@ -11,6 +11,50 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+/// A target folder with this many large objects, and whether an object is compressed.
+fn with_objects(top: &std::path::Path, name: &str, many: u32, size: usize) -> (Project, Vec<PathBuf>) {
+    let p = Project::below(top, name, "a", "pub fn n() -> u32 { 1 }\n", "pub fn show() -> String { base::n().to_string() }\n", &[]);
+    p.build(true);
+    let dir = p.root.join("with/debug/incremental/other-1/s-1");
+    fs::create_dir_all(&dir).unwrap();
+    let files: Vec<PathBuf> = (0..many).map(|i| dir.join(format!("{i}.o"))).collect();
+    for (i, f) in files.iter().enumerate() { fs::write(f, text(i, size)).unwrap(); }
+    (p, files)
+}
+fn text(i: usize, size: usize) -> Vec<u8> { format!("{i} the same words over and over ").into_bytes().into_iter().cycle().take(size).collect() }
+fn is_small(f: &PathBuf) -> bool { ravust_os::size_on_disk(f).unwrap() < fs::metadata(f).unwrap().len() / 2 }
+/// What every call of a build holds for as long as it runs.
+fn a_build(p: &Project) -> fs::File { let f = fs::File::options().create(true).write(true).truncate(false).open(p.store.join("busy")).unwrap(); f.lock_shared().unwrap(); f }
+fn tidy(p: &Project) -> Command { fs::write(p.store.join("new"), "").unwrap(); let mut c = Command::new(env!("CARGO_BIN_EXE_ravust")); c.arg("tidy-store").arg(&p.store); c }
+
+/// Somebody builds in another folder and never ends. The folder stays as it is, and the work ends.
+#[test]
+fn nothing_is_compressed_while_somebody_builds() {
+    let Some(top) = pressed::folder("busy") else { return };
+    let (p, files) = with_objects(&top, "busy", 3, 8 << 20);
+    let build = a_build(&p);
+    assert!(tidy(&p).status().unwrap().success());
+    assert!(!files.iter().any(is_small), "compressed beside a build that runs");
+    drop(build);
+    assert!(tidy(&p).status().unwrap().success());
+    assert!(files.iter().all(is_small), "nobody builds, and still not compressed");
+}
+
+/// A build begins in another folder in the middle of the work.
+#[test]
+fn a_build_that_begins_ends_the_compressing() {
+    let Some(top) = pressed::folder("begins") else { return };
+    let (p, files) = with_objects(&top, "begins", 24, 16 << 20);
+    let mut work = tidy(&p).spawn().unwrap();
+    while !files.iter().any(is_small) { assert!(work.try_wait().unwrap().is_none(), "nothing was compressed"); std::thread::sleep(Duration::from_millis(2)); }
+    let build = a_build(&p);
+    assert!(work.wait().unwrap().success());
+    let done = files.iter().filter(|f| is_small(f)).count();
+    drop(build);
+    assert!(done < files.len(), "all {done} were compressed beside the build");
+    for (i, f) in files.iter().enumerate() { assert!(fs::read(f).unwrap() == text(i, 16 << 20), "{} is another one", f.display()); }
+}
+
 fn below(d: PathBuf) -> Vec<PathBuf> { fs::read_dir(d).into_iter().flatten().map(|e| e.unwrap().path()).collect() }
 
 #[test]

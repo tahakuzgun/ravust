@@ -86,7 +86,7 @@ ravust clean --all          delete everything in the store
 The same process makes the next edits shorter: it prepares the link, and for crates that you edited in another folder of the project it makes the notes with
 which rustc goes on after a change ([state-ahead.md](state-ahead.md)). Those take room in the new target folder, 444 MB for a large crate of nushell,
 eight crates at most. It ends when you build there, and leaves the notes out on battery or when memory or room on the drive is short. It also compresses the files of
-target folders where the drive can do that.
+target folders where the drive can do that, only while nobody builds in any folder.
 
 `status` also lists every target folder that uses the store, how much it uses, and how much of that no other one does. What no folder
 uses any more, because the project was deleted, goes after a month without use, also when there is room. When the drive has less than

@@ -77,7 +77,7 @@ pub fn works_later() -> bool { std::env::var_os(var!("COLD_PACK")).is_none_or(|v
 
 /// Starts the work beside the build unless it is waiting already. Nothing here may stop a build, so errors are not told.
 pub fn start(root: &Path) {
-    if !works_later() || fs::write(root.join("new"), b"").is_err() || std::env::var_os(var!("COLD_PACK")).is_some_and(|v| v == "later") { return; }
+    if !works_later() || crate::state::mark(&root.join("new")).is_err() || std::env::var_os(var!("COLD_PACK")).is_some_and(|v| v == "later") { return; }
     // Whoever holds this looks at `new` once more before it ends.
     if !worker(root).is_ok_and(|f| f.try_lock().is_ok()) { return; }
     let (Some(me), Ok(root)) = (copy_of_me(), std::path::absolute(root)) else { return };
@@ -105,7 +105,7 @@ pub const TOOL: &str = concat!(name!(), "-tool-");
 /// Asks the work to end, and waits until it has.
 pub fn stop(root: &Path) -> Option<fs::File> {
     if !root.is_dir() { return None; }
-    fs::write(root.join(STOP), b"").ok()?;
+    crate::state::mark(&root.join(STOP)).ok()?;
     let f = worker(root).ok()?;
     let locked = f.lock();
     let _ = fs::remove_file(root.join(STOP));
@@ -130,8 +130,8 @@ pub fn low(c: &mut Command) -> &mut Command {
     c
 }
 
-/// What [`start`] says to the process it starts. Who starts the work by hand wants it now, and builds go on beside it as they do when they
-/// never end ([`PATIENCE`]).
+/// What [`start`] says to the process it starts. Who starts the work by hand wants it now and does not wait for builds, as if they had never ended ([`PATIENCE`]). What makes
+/// files smaller is left out then: it reads and writes gigabytes, and the builds wait for the drive.
 pub const BESIDE: &str = "beside";
 
 /// The work itself, in a process of its own.
@@ -151,15 +151,17 @@ pub fn work(root: &Path, beside: bool) {
         crate::ahead::make_waiting(root, &super::users::folders(root), &quiet, false);
         wait(root, until);
         let pause = || if is_busy(root) { wait(root, until); };
+        // The same, and whether there is quiet now.
+        let calm = || !is_busy(root) || wait(root, until);
         // There are such entries only after a first build, and then no link waits for anything.
         super::later::settle(root, &pause, &|| is_stopped(root));
         // Programs whose link is long get their packages in one piece for the next edit.
         if !is_stopped(root) { crate::once::make_waiting(root, &crate::once::Quiet { pause: &pause, is_busy: &|| is_busy(root) || is_stopped(root), is_stopped: &|| is_stopped(root), low: &|c| { low(c); } }); }
         for profile in super::users::folders(root) { pause(); if !is_stopped(root) { super::old::leave(root, &profile, &|| is_stopped(root)); } }
-        tighten(root, WORTH, &pause);
-        if !is_stopped(root) { compress(root, WORTH, &pause); }
-        for profile in super::users::folders(root) { if !is_stopped(root) { compress_versions(&profile, &pause); } }
-        for profile in super::users::folders(root) { if !is_stopped(root) { super::thin::thin(&profile, &pause, &quiet); } }
+        tighten(root, WORTH, &calm);
+        if !is_stopped(root) { compress(root, WORTH, &calm); }
+        for profile in super::users::folders(root) { if !is_stopped(root) { compress_versions(&profile, &calm); } }
+        for profile in super::users::folders(root) { if !is_stopped(root) { super::thin::thin(&profile, &|| wait(root, until), &|| is_busy(root), &quiet); } }
         if is_stopped(root) { return; }
         store::drop_unnamed(root);
         store::drop_unused(root);
@@ -174,13 +176,14 @@ pub fn work(root: &Path, beside: bool) {
     }
 }
 
-/// Until no build has run for a moment.
-fn wait(root: &Path, until: Instant) {
+/// Until no build has run for a moment. `false`: one still runs, or somebody wants the work to end.
+fn wait(root: &Path, until: Instant) -> bool {
     let mut since = Instant::now();
     while since.elapsed() < QUIET && Instant::now() < until && !is_stopped(root) {
         std::thread::sleep(Duration::from_millis(250));
         if is_busy(root) { since = Instant::now(); }
     }
+    !is_stopped(root) && (since.elapsed() >= QUIET || !is_building(root))
 }
 
 struct New { id: String, bytes: u64, disk: u64, files: Vec<(PathBuf, u64)> }
@@ -202,7 +205,7 @@ const COLD: Duration = Duration::from_secs(24 * 3600);
 
 /// Packs the libraries that are written anew for every checkout, and those that nobody has a link to any more. This makes them several
 /// times smaller than Windows can, but they have to be unpacked before anybody can read them.
-pub fn tighten(root: &Path, worth: u64, pause: &dyn Fn()) {
+pub fn tighten(root: &Path, worth: u64, calm: &dyn Fn() -> bool) {
     let mut done = sizes(root);
     for e in fs::read_dir(root.join(store::THAWED)).into_iter().flatten().filter_map(Result::ok).filter(|e| store::is_mine(&e.file_name())) { done.remove(&*e.file_name().to_string_lossy()); let _ = fs::remove_file(e.path()); }
     let mut new: Vec<(String, Vec<(PathBuf, bool)>)> = Vec::new();
@@ -223,8 +226,7 @@ pub fn tighten(root: &Path, worth: u64, pause: &dyn Fn()) {
     if bytes < worth { return; }
     for (id, files) in new {
         for (f, lasting) in files {
-            pause();
-            if is_stopped(root) { return; }
+            if !calm() || is_stopped(root) { return; }
             // What cannot be packed is compressed like the rest.
             if let Ok(data) = fs::read(&f) && let Ok(Some(small)) = super::squeeze::pack(&data) { let _ = store::replace(root, &f, &small, lasting); }
         }
@@ -236,8 +238,9 @@ pub fn tighten(root: &Path, worth: u64, pause: &dyn Fn()) {
     }
 }
 
-/// Compresses the entries that are not on the list yet, when they have at least `worth` bytes. `pause` is called between two steps.
-pub fn compress(root: &Path, worth: u64, pause: &dyn Fn()) {
+/// Compresses the entries that are not on the list yet, when they have at least `worth` bytes. `calm` is called between two steps, and without quiet
+/// the rest is left for the next time.
+pub fn compress(root: &Path, worth: u64, calm: &dyn Fn() -> bool) {
     let mut done = sizes(root);
     let there: BTreeSet<String> = store::entries(root).into_iter().filter(|e| store::is_sealed(&e.2)).filter_map(|e| Some(e.2.file_name()?.to_str()?.to_owned())).collect();
     done.retain(|id, _| there.contains(id));
@@ -250,7 +253,7 @@ pub fn compress(root: &Path, worth: u64, pause: &dyn Fn()) {
     // A big entry takes more than one command, a command takes many small entries.
     let (mut list, mut bytes, mut letters, mut whole): (Vec<PathBuf>, u64, usize, Vec<New>) = Default::default();
     let mut step = |list: &mut Vec<PathBuf>, whole: &mut Vec<New>| {
-        if !list.is_empty() { pause(); if is_stopped(root) { list.clear(); whole.clear(); return; } press(list); list.clear(); }
+        if !list.is_empty() { if !calm() || is_stopped(root) { list.clear(); whole.clear(); return; } press(list); list.clear(); }
         for n in whole.drain(..) {
             let mut now = New { bytes: 0, disk: 0, files: Vec::new(), id: n.id };
             look(&store::entry(root, &now.id), &mut now);
@@ -273,7 +276,7 @@ pub fn compress(root: &Path, worth: u64, pause: &dyn Fn()) {
 
 /// Earlier states of the project's crates (`versions.rs`). A file there with one name is used by nobody until its state comes back, and
 /// then the compressed one is as good. What was typed over a moment ago is mostly gone again before the work would be worth it.
-fn compress_versions(profile: &Path, pause: &dyn Fn()) {
+fn compress_versions(profile: &Path, calm: &dyn Fn() -> bool) {
     let old = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > Duration::from_secs(600)));
     let below = |d: &Path| fs::read_dir(d).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).collect::<Vec<_>>();
     for state in below(&profile.join(crate::name::FOLDER).join(crate::versions::FOLDER)).into_iter().filter(|d| old(&d.join("look"))) {
@@ -281,7 +284,7 @@ fn compress_versions(profile: &Path, pause: &dyn Fn()) {
             let size = fs::metadata(f).ok().filter(fs::Metadata::is_file).map_or(0, |m| m.len());
             size >= SMALL && ravust_os::links(f) == Some(1) && ravust_os::size_on_disk(f).is_some_and(|d| d >= size)
         }).collect();
-        for part in files.chunks(60) { pause(); press(part); }
+        for part in files.chunks(60) { if !calm() { return; } press(part); }
     }
 }
 
@@ -326,7 +329,7 @@ pub fn folder_to_press(name: &str) -> Option<PathBuf> {
     found
 }
 
-fn press(files: &[PathBuf]) { if let Some(mut c) = compact(files) { let _ = low(&mut c).status(); } }
+fn press(files: &[PathBuf]) { if let Some(mut c) = compact(files) && let Ok(mut child) = low(&mut c).spawn() { ravust_os::after_others(&child); let _ = child.wait(); } }
 
 #[cfg(all(test, windows))]
 mod tests {
@@ -345,7 +348,7 @@ mod tests {
             fs::File::options().write(true).open(all.join(state).join("look")).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(minutes * 60)).unwrap();
         }
         let small = |f: &str| ravust_os::size_on_disk(&all.join(f)).unwrap() < text.len() as u64 / 4;
-        compress_versions(&profile, &|| ());
+        compress_versions(&profile, &|| true);
         let found = ["a@1-2-3/first.rlib", "a@1-2-3/objects/x.o", "a@1-2-3/used.rlib", "b@1-2-3/first.rlib"].map(small);
         let same = fs::read(all.join("a@1-2-3/first.rlib")).unwrap() == text;
         fs::remove_dir_all(&profile).unwrap();

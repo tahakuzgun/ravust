@@ -238,7 +238,7 @@ fn kept(real: &Path) -> Option<i32> {
     match made {
         Ok(mut made) => {
             // Two builds can come here at the same time with the same result.
-            let _one = store::one_at_a_time(&root, &every);
+            let Some(_one) = store::one_at_a_time(&root, &every) else { let _ = fs::remove_dir_all(&dir); return None };
             if let Some(kept) = store::others(&root, &every).into_iter().find(|kept| is_same(&root, kept, &id, &said)) {
                 // The script did run, and has made what it made before. So all that was compiled from that is still right.
                 let there = store::entry(&root, &kept);
@@ -328,7 +328,7 @@ fn give_twin(root: &Path, folder: &Path) -> Option<()> {
     let id = name(folder)?;
     let dir = store::entry(root, &id);
     let kept = |d: &Path| DEEP.iter().fold(d.to_owned(), |d, x| d.join(x));
-    let _one = store::one_at_a_time(root, &id);
+    let _one = store::one_at_a_time(root, &id)?;
     if !store::is_whole(&dir) {
         if store::is_full(root) { return None; }
         let _ = fs::remove_dir_all(&dir);

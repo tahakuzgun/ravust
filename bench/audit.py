@@ -282,6 +282,7 @@ def main():
         if a.logs and os.path.exists(log + '.ravust'): counts['builds'] = counts.get('builds', 0) + 1; open(log + '.steps', 'a', encoding='utf8').write(f"== build {counts['builds']}{' without the tool' if off else ''}\n" + open(log + '.ravust', encoding='utf8').read())
         return c[0], c[1], open(log + '.ravust', encoding='utf8').read().splitlines() if os.path.exists(log + '.ravust') else []
     if build(False)[0]: sys.exit('first build failed, see ' + log + '.log')
+    since = set()  # files that were written since rustc alone has built
     for i in range(a.random):
         if i < a.skip:
             back = {}
@@ -292,7 +293,7 @@ def main():
         saved = {}; rel = []; kept = []; cut = None; lines = []; wall = 0; failed = False; states = [{}]; at = 0
         try:
             for _ in range(a.chain):
-                f, old, new = random_edit(root, rnd)
+                f, old, new = random_edit(root, rnd); since.add(f)
                 open(f, 'w', encoding='utf8', newline='').write(new); code, w, now = build(False)
                 if code:
                     # The edit is wrong only if rustc alone says so too.
@@ -318,9 +319,12 @@ def main():
                 if code: counts['FAILED WITH THE TOOL ONLY'] = counts.get('FAILED WITH THE TOOL ONLY', 0) + 1; bad += 1; failed = True; print('    FAILED after a jump', rel, flush=True); break
             if failed and a.back: continue
             one = fingerprint(target, True); before = dict(OBJECTS)
-            for f in saved: os.utime(f)
+            # Also the files of the edit before, which were put back: the tool may have put their crates back as well. If this edit is in a file that is not built, rustc would do nothing here, and its
+            # folder would still hold the objects of the edit before.
+            for f in since: os.utime(f)
             code, plain, _ = build(True)
             if code: print('PLAIN BUILD FAILED', rel); bad += 1; continue
+            since = set(saved)
             two = fingerprint(target, False); diff = sorted(k for k in one.keys() | two.keys() if one.get(k) != two.get(k))
             old_sources = [d for d in diff if d.endswith(':sources') and d in one and d in two]; diff = [d for d in diff if not d.endswith(':sources')]
             if old_sources: counts['objects with the checksum of an older source'] = counts.get('objects with the checksum of an older source', 0) + len(old_sources)
