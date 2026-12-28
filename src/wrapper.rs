@@ -52,6 +52,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
     let name = if name.starts_with("build_script_") { format!("{package} (build script)") } else { name.to_owned() };
     let kind = if std::env::current_dir().is_ok_and(|d| crate::cold::store::is_package(&d)) { "Package" } else if after("--crate-type").is_some_and(|t| t == "lib" || t == "rlib") { "Lib" } else { "Linked" };
     let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| "compiled, the store does not keep this kind of call".into());
+    let what = crate::cold::alone().unwrap_or(what);
     // The last word of the store can be about keeping the result.
     let what = if ["taken", "linked", "compiled"].iter().any(|w| what.starts_with(w)) { what } else { format!("compiled, {what}") };
     write_line(&profile.join(crate::name::FOLDER), &name, kind, &format!("{what}{}", if code == 0 { "" } else { ", with errors" }));
@@ -307,6 +308,9 @@ impl Job<'_> {
         true
     }
 
+    /// `CARGO_PRIMARY_PACKAGE` says who was named with `-p`. rustc has the name only to propose it for a misspelt one, so it does not count for rustc. A source
+    /// that reads it has it in the dep-info ([`State::env`]), and a macro that may read it has it in what [`crate::beside::here`] compares. Clippy asks for it
+    /// (`--no-deps`), and nobody knows what another program in the compiler's place does.
     fn around(&self) -> Option<Around> {
         let mut h = blake3::Hasher::new();
         let mut line = |s: &str| { h.update(&(s.len() as u64).to_le_bytes()).update(s.as_bytes()); };
@@ -314,19 +318,21 @@ impl Job<'_> {
         line(&self.rustc.to_string_lossy());
         if let Some((size, time)) = state::stamp(Path::new(self.rustc)) { line(&format!("{size} {time}")); }
         line(&std::env::current_dir().ok()?.to_string_lossy());
+        let is_rustc = Path::new(self.rustc).file_stem().is_some_and(|s| s.eq_ignore_ascii_case("rustc"));
         let mut env: Vec<(String, String)> = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).filter(|(k, _)| {
             (k.starts_with("CARGO") || k.starts_with("RUST") || k.starts_with("CLIPPY") || k == "OUT_DIR") && !k.starts_with("CARGO_TERM_") && !k.starts_with("CARGO_BUILD_") && !k.starts_with("CARGO_REGISTR")
                 && !matches!(k.as_str(), "RUSTC_WRAPPER" | "CARGO_MAKEFLAGS" | "CARGO_HOME" | "CARGO_TARGET_DIR" | "CARGO_INCREMENTAL" | "RUST_LOG" | "RUST_BACKTRACE" | "RUST_LIB_BACKTRACE" | "RUST_RECURSION_COUNT")
+                && !(is_rustc && k == "CARGO_PRIMARY_PACKAGE")
         }).collect();
         env.sort();
         for (k, v) in env { line(&k); line(&v); }
         let call = h.finalize().to_hex().to_string();
         let mut externs = Vec::new();
         for e in &self.call.externs { externs.push((e.to_string_lossy().into_owned(), identity(e)?)); }
-        let mut h = blake3::Hasher::new();
-        if let Some(out) = std::env::var_os("OUT_DIR") { state::hash_tree(Path::new(&out), &mut h, false); }
+        let (mut h, notes) = (blake3::Hasher::new(), self.call.root().join(state::NOTES));
+        if let Some(out) = std::env::var_os("OUT_DIR") { state::hash_tree(Path::new(&out), &mut h, false, &notes); }
         // The source can name a library too (`#[link]`), so the folders count without `-l`.
-        for d in &self.call.native_dirs { state::hash_tree(d, &mut h, true); }
+        for d in &self.call.native_dirs { state::hash_tree(d, &mut h, true, &notes); }
         Some(Around { call, externs, generated: h.finalize().to_hex().to_string() })
     }
 
@@ -911,6 +917,7 @@ impl Job<'_> {
                 else if program && let Some(said) = crate::cold::take_program(self.rustc, self.raw, &self.dir) { note = Some("linked from kept objects".to_owned()); Some((0, said, None)) } else { None };
             // The note says so far why the crate has to be made; somebody else may have done that.
             if made.is_some() && let Some(taken) = crate::cold::last().filter(|l| l.starts_with("taken")) { note = Some(taken); }
+            if made.is_none() && let Some(alone) = crate::cold::alone() { note = Some(format!("compiled, {alone}")); }
             (made.is_some(), note, made.unwrap_or_else(|| { let (code, said, _) = self.compile(None, plain); (code, said, None) }))
         };
         let ((is_made, note, (code, stderr, entry)), read) = match &around { Some(a) => self.beside(&a.call, start, make), None => (make(), None) };

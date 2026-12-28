@@ -34,12 +34,14 @@ impl Project {
         assert_eq!(t.matches(from).count(), 1, "{from}");
         self.write(file, &t.replace(from, to));
     }
-    pub fn build(&self, tool: bool) -> (String, String) {
+    pub fn build(&self, tool: bool) -> (String, String) { self.build_with(tool, &[]) }
+    /// `more`: further arguments for cargo.
+    pub fn build_with(&self, tool: bool, more: &[&str]) -> (String, String) {
         let (target, log) = (self.root.join(if tool { "with" } else { "without" }), self.store.with_file_name("log"));
         let _ = fs::remove_file(&log);
         if !tool { let _ = fs::remove_dir_all(&target); }
         let mut c = Command::new(env!("CARGO"));
-        c.args(["build", "--offline"]).current_dir(&self.root).env("CARGO_TARGET_DIR", &target).env("RAVUST_LOG", &log).env("RAVUST_COLD_DIR", &self.store).env("RAVUST_COLD_PACK", "0");
+        c.args(["build", "--offline"]).args(more).current_dir(&self.root).env("CARGO_TARGET_DIR", &target).env("RAVUST_LOG", &log).env("RAVUST_COLD_DIR", &self.store).env("RAVUST_COLD_PACK", "0");
         c.env("RUSTC_WRAPPER", if tool { env!("CARGO_BIN_EXE_ravust") } else { "" }).env_remove("RUSTC_WORKSPACE_WRAPPER").env_remove("RUSTFLAGS").envs(self.env.iter().map(|(k, v)| (k, v)));
         let o = c.output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
