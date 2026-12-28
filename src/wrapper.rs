@@ -25,7 +25,7 @@ use std::process::{Command, Stdio};
 pub fn run(rustc: &OsString, raw: &[OsString]) -> i32 {
     let call = Call::parse(raw);
     if let Some(call) = &call { crate::ahead::recover(&call.root()); }
-    let Some(call) = call.filter(|_| std::env::var_os(var!("OFF")).is_none()) else { return plain(rustc, raw) };
+    let Some(call) = call.filter(|_| crate::system::ABOVE && std::env::var_os(var!("OFF")).is_none()) else { return plain(rustc, raw) };
     let Some(kind) = call.kind() else { return other(rustc, raw, &call) };
     let mut job = Job { rustc, raw, dir: call.root().join(call.unit()), root: call.root(), call, kind, note: String::new(), once: false, rest: false, plain: false, read: std::cell::RefCell::default() };
     let all = state::timed("all", &job.call.crate_name);
@@ -50,7 +50,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
     let package = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
     let name = if name.starts_with("build_script_") { format!("{package} (build script)") } else { name.to_owned() };
     let kind = if std::env::current_dir().is_ok_and(|d| crate::cold::store::is_package(&d)) { "Package" } else if after("--crate-type").is_some_and(|t| t == "lib" || t == "rlib") { "Lib" } else { "Linked" };
-    let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| "compiled, the store does not keep this kind of call".into());
+    let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| if crate::system::STORE { "compiled, the store does not keep this kind of call" } else { "compiled, nothing is kept on this system yet" }.into());
     // The last word of the store can be about keeping the result.
     let what = if ["taken", "linked", "compiled"].iter().any(|w| what.starts_with(w)) { what } else { format!("compiled, {what}") };
     write_line(&profile.join(crate::name::FOLDER), &name, kind, &format!("{what}{}", if code == 0 { "" } else { ", with errors" }));
@@ -58,7 +58,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
 
 /// One line a crate for `ravust why`. The first field tells the cargo processes apart.
 pub(crate) fn write_line(root: &Path, name: &str, kind: &str, what: &str) {
-    let run = std::env::var("CARGO_MAKEFLAGS").unwrap_or_default();
+    let run = crate::system::build().unwrap_or_default();
     let file = root.join("log");
     if fs::metadata(&file).is_ok_and(|m| m.len() > 1 << 20) { let _ = fs::remove_file(&file); }
     let open = || fs::OpenOptions::new().create(true).append(true).open(&file);

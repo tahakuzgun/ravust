@@ -191,7 +191,7 @@ pub fn run() -> i32 {
 
 /// `None`: run the script as if nothing were here.
 fn kept(real: &Path) -> Option<i32> {
-    if super::is_off() { return None; }
+    if super::is_off() || !crate::system::SCRIPTS { return None; }
     let out = std::env::var("OUT_DIR").ok()?;
     let cwd = std::env::current_dir().ok()?;
     if !store::is_package(&cwd) { return None; }

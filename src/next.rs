@@ -28,7 +28,7 @@ pub fn sweep() {
 
 /// One line a build, not one a crate.
 fn say(what: &str) {
-    let build = std::env::var("CARGO_MAKEFLAGS").unwrap_or_default();
+    let build = crate::system::build().unwrap_or_default();
     let mark = std::env::temp_dir().join(format!("{NAME}-next-{:016x}", crate::objects::hash64(format!("{build}{what}").as_bytes())));
     if std::fs::File::create_new(mark).is_ok() { eprintln!("{NAME}: {what}; rustc is called without it"); }
 }
