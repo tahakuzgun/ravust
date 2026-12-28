@@ -75,7 +75,7 @@ pub fn works_later() -> bool { std::env::var_os(var!("COLD_PACK")).is_none_or(|v
 
 /// Starts the work beside the build unless it is waiting already. Nothing here may stop a build, so errors are not told.
 pub fn start(root: &Path) {
-    if !works_later() || fs::write(root.join("new"), b"").is_err() || std::env::var_os(var!("COLD_PACK")).is_some_and(|v| v == "later") { return; }
+    if !works_later() || crate::state::mark(&root.join("new")).is_err() || std::env::var_os(var!("COLD_PACK")).is_some_and(|v| v == "later") { return; }
     // Whoever holds this looks at `new` once more before it ends.
     if !worker(root).is_ok_and(|f| f.try_lock().is_ok()) { return; }
     let (Some(me), Ok(root)) = (copy_of_me(), std::path::absolute(root)) else { return };
@@ -103,7 +103,7 @@ pub const TOOL: &str = concat!(name!(), "-tool-");
 /// Asks the work to end, and waits until it has.
 pub fn stop(root: &Path) -> Option<fs::File> {
     if !root.is_dir() { return None; }
-    fs::write(root.join(STOP), b"").ok()?;
+    crate::state::mark(&root.join(STOP)).ok()?;
     let f = worker(root).ok()?;
     let locked = f.lock();
     let _ = fs::remove_file(root.join(STOP));

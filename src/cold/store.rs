@@ -398,10 +398,13 @@ pub fn delete_temporary(root: &Path) {
 pub fn set_limit(root: &Path, bytes: u64) -> io::Result<()> { fs::create_dir_all(root)?; write_atomic(&root.join(LIMIT), bytes.to_string().as_bytes()) }
 
 /// After something new was kept: the store goes back below its limit when the build is over (`pack.rs`). Once a day the build does
-/// it itself, in case the other way does not work on this machine.
+/// it itself, in case the other way does not work on this machine. That takes seconds in a large store, and all calls of a build come here: one does it, and
+/// nobody waits for that one.
 pub fn tidy(root: &Path) {
     let stamp = root.join("tidied");
-    if (!stamp.is_file() || stale(&stamp, 24)) && fs::write(&stamp, b"").is_ok() { shrink(root, budget()); }
+    let is_due = || !stamp.is_file() || stale(&stamp, 24);
+    // Asked again with the lock: another call may have done it since.
+    if is_due() && let Some(_alone) = alone_now(root) && is_due() && crate::state::mark(&stamp).is_ok() { clean_alone(root, &What::Limit(budget()), false); }
     super::pack::start(root);
 }
 
@@ -436,6 +439,13 @@ fn is_needed(used: SystemTime, dir: &Path, users: &std::collections::BTreeSet<St
 fn alone(root: &Path) -> Option<fs::File> {
     let f = super::pack::file(root, "shrink").ok()?;
     f.lock().ok()?;
+    Some(f)
+}
+
+/// The same without waiting. `None`: somebody else is at it.
+fn alone_now(root: &Path) -> Option<fs::File> {
+    let f = super::pack::file(root, "shrink").ok()?;
+    f.try_lock().ok()?;
     Some(f)
 }
 
@@ -474,9 +484,14 @@ pub enum What { Limit(u64), Older(std::time::Duration), All }
 pub struct Cleaned { pub deleted: usize, pub deleted_bytes_on_disk: u64, pub left: usize, pub left_bytes_on_disk: u64, pub in_use: usize }
 
 pub fn clean(root: &Path, what: &What, only_say: bool) -> Cleaned {
-    let mut c = Cleaned::default();
-    if !root.is_dir() { return c; }
+    if !root.is_dir() { return Cleaned::default(); }
     let _alone = alone(root);
+    clean_alone(root, what, only_say)
+}
+
+/// The caller holds [`alone`].
+fn clean_alone(root: &Path, what: &What, only_say: bool) -> Cleaned {
+    let mut c = Cleaned::default();
     if !only_say { sweep(root); }
     // What has no list of contents yet belongs to a build that is running.
     let all: Vec<_> = entries(root).into_iter().filter(|e| is_sealed(&e.2)).collect();

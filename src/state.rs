@@ -260,6 +260,9 @@ pub fn place(from: &Path, to: &Path) -> io::Result<()> {
 
 pub fn touch(path: &Path) -> io::Result<()> { set_time(path, std::time::SystemTime::now()) }
 
+/// An empty file whose time says when something was done or wished. Writing nothing into a file that is empty already leaves its time as it was, so the time is set.
+pub fn mark(path: &Path) -> io::Result<()> { fs::write(path, b"").and_then(|()| touch(path)) }
+
 /// Also for a file that nobody may write into: only the right to change what is noted about it is asked for.
 pub fn set_time(path: &Path, time: std::time::SystemTime) -> io::Result<()> {
     let mut o = fs::File::options();
