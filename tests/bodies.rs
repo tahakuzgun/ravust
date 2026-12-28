@@ -97,7 +97,7 @@ fn a_derive_with_the_name_of_a_known_one() {
 fn a_macro_behind_a_star() {
     run(&[
         ("a star", "use mac::*;\npub fn a() { event!(7); }\n", "7", "8"),
-        ("a star in a list", "use mac::{value, *};\npub fn a() { event!(7); value!(3); }\npub struct T;\n", "value!(3); }\npub struct T;\n", "}\npub fn none() {}\n"),
+        ("a star in a list", "use mac::{value, *};\npub fn a() { event!(7); }\n", "7", "8"),
         ("a star on a crate that has one", "use hands::*;\npub fn a() { event!(7); }\n", "7", "8"),
         ("a star on a crate that names it", "use names::*;\npub fn a() { event!(7); }\n", "7", "8"),
         ("a star in a module", "mod all { pub use hands::inner::*; }\nuse all::*;\npub fn a() { event!(7); }\n", "7", "8"),
@@ -123,6 +123,6 @@ fn a_crate_with_the_name_of_a_known_one() {
 fn a_macro_with_the_name_of_an_own_one() {
     run(&[
         ("by its path beside an own one", "macro_rules! value { ($t:tt) => { $t } }\npub fn a() -> u32 { mac::value!(7); value!(1) }\n", "7", "8"),
-        ("its place beside an own one", "macro_rules! place { ($t:ty) => { 1 } }\n// here\npub fn a() -> u32 { rules::place!(crate::S); place!(u8) }\n", MOVE.0, MOVE.1),
+        ("its place beside an own one", "macro_rules! value { ($t:expr) => { 1 } }\n// here\npub fn a() -> u32 { mac::value!(crate::here()); value!(2) }\n", MOVE.0, MOVE.1),
     ]);
 }

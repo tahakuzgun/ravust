@@ -229,6 +229,9 @@ All of this follows from how rustc works inside. Dependents are kept only if the
   list as well. One that it puts together from parts is not found there, and neither is one that only a program it starts asks for.
 * Files that keep size and modification time are unchanged. Cargo relies on this too.
 * A macro from another crate does not make an exported macro here. One of this crate that does is noticed.
-* The lists of known macros, derives and attributes are right about those with the same names from other crates.
+* The lists of known macros, derives and attributes are right about the crates they were made for. Whether a crate is one of them is looked up
+  (`src/world.rs`): it has the name, and it was published or comes from a git repository. A crate of the project with such a name is another one. For `use other::*`
+  the sources of that crate, and of those it hands on, are searched for macros. Not seen are the ones that another macro defines, and a crate that is handed on under
+  a name given in `Cargo.toml`.
 * A `const` function of another crate that returns the place of its caller (`#[track_caller]`) is not used in a constant here, unless the
   word `caller` stands in this crate too. The standard library has none but `Location::caller` itself.

@@ -167,8 +167,8 @@ Faults that are known and not repaired are in [open-faults.md](open-faults.md).
   nightlies included, everything is recompiled as without it.
 * A crate that is kept still names the old version of a changed source file in its debug information, by checksum. A debugger
   that wants the exact file can refuse to show it when you step into a generic function of that file from the kept crate.
-* A macro that has the name of a well-known one (`event!`, `Builder`, `instrument`) and comes from another crate through `use other::*`, or a macro crate of your own with the
-  name of a well-known crate, is taken for the well-known one. If it does something else, crates above can be kept that should not be.
+* A macro that has the name of a well-known one (`event!`, `Builder`, `instrument`) is taken for it when it comes through a star import from a crate that hands on others under
+  a name given in its `Cargo.toml`, or when another macro wrote its definition. If it does something else, crates above can be kept that should not be.
 * `cargo doc` for a crate above can show an old doc comment of a re-exported item.
 * The order of functions that run before `main` inside one crate (`inventory`, `ctor`) can differ from one build to the next, as with cargo. After a change of branch in a folder that was filled from the
   store a library can be compiled as cargo does it with `CARGO_INCREMENTAL=0`, and then its order is another one than after an incremental build. Each function runs once, and the order between crates

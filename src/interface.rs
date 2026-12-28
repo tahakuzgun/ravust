@@ -1805,11 +1805,12 @@ mod tests {
         let moved = |a: &str| body_calls_moved(&of(&a.replace('@', "")), &of(&a.replace('@', "\n")));
         for a in ["@pub fn a() { other::m!(); }", "pub fn a() { other::m!(1,@ 2); }", "pub fn a() { println!(\"{}\",@ other::m!()); }", "macro_rules! m { () => { other::x!() } }@ pub fn a() { m!(); }", "macro_rules! m { ($t:expr) => { $t } }@ pub fn a() { m!(other::x!()); }",
             "macro_rules! m { () => { impl S { pub const V: u32 = line!(); } } }@ pub fn a() { m!(); }", "macro_rules! m { () => { n!() } }@ pub fn a() { println!(\"{}\", m!()); }", "macro_rules! m { () => { impl S {} } }@ pub fn a<T>() { m!(); }",
-            "macro_rules! m { ($($t:tt)*) => { $($t)* } }@ pub fn a() { m!(impl S {}); }", "@pub fn a() { mac::event!(1); }", "use mac::event;@ pub fn a() { event!(1); }", "use mac::event;@ const A: u32 = { event!(1); 1 };"] { assert!(moved(a), "{a}"); }
+            "macro_rules! m { ($($t:tt)*) => { $($t)* } }@ pub fn a() { m!(impl S {}); }", "@pub fn a() { mac::event!(1); }", "use mac::event;@ pub fn a() { event!(1); }", "use mac::event;@ const A: u32 = { event!(1); 1 };",
+            "macro_rules! m { ($t:ty) => { 1 } }@ pub fn a() -> u32 { other::m!(crate::S); m!(u8) }"] { assert!(moved(a), "{a}"); }
         for a in ["pub fn a() { other::m!(); }@ pub fn b() { println!(); }", "macro_rules! m { () => { 1 } }@ pub fn a() { m!(); vec![m!()]; }", "use tracing::event;@ pub fn a() { event!(1); log::info!(\"a\"); }"] { assert!(!moved(a), "{a}"); }
         let names = |s: &str| macro_names(s, &World::default()).into_iter().collect::<Vec<_>>().join(" ");
         for (s, n) in [("use mac::event;", "?event"), ("pub use ::mac::{a::{info}, b as warn, self};", "?info ?warn"), ("use { log::info, /* ; */ mac::{ // }\n event} };", "?event"), ("use tracing::{self, event, info as other};", ""), ("::mac::event !(1)", "?event"),
-            ("mac :: event!(1)", "?event"), ("use mac::{Builder, instrument, Other}; use serde::Serialize;", "?Builder ?instrument"), ("std::println!(); $crate::format!(); bevy::log::info!()", ""), ("a != b; x.use_event; reuse; '!'; \"use\"", ""), ("macro_rules! m {} m!() mac::m!()", "m")] { assert_eq!(names(s), n, "{s}"); }
+            ("mac :: event!(1)", "?event"), ("use mac::{Builder, instrument, Other}; use serde::Serialize;", "?Builder ?instrument"), ("std::println!(); $crate::format!(); bevy::log::info!()", ""), ("a != b; x.use_event; reuse; '!'; \"use\"", ""), ("macro_rules! m {} m!() mac::m!()", "?m m"), ("m!() mac::m!()", "")] { assert_eq!(names(s), n, "{s}"); }
     }
     #[test]
     fn a_value_that_calls_nothing_has_no_place() {

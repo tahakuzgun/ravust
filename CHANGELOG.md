@@ -2,6 +2,11 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
+## Not released yet
+
+- An edit could leave old code in the crates above when a macro has the name of a well-known one, such as `event!`, `Builder` or `instrument`, and does something else. It happened when the macro came through `use other::*` or `#[macro_use]`, or from a crate of your own that has the name of a well-known crate (#5).
+- The same could happen after a call such as `other::m!` in a crate that has its own `macro_rules! m` (#5).
+
 ## 0.1.1 (27 December 2026)
 
 - A program could crash at its start with `0xc0000005`, before `main`. It happened when your own crate called `LoadLibraryExW`, `GetStdHandle`, `WriteFile`, `FatalAppExitW` or `ExitProcess` through a package such as `windows-sys` and the packages were linked into a file of their own. With 0.1.0, `RAVUST_ONCE=0` avoids it ([#26](https://github.com/tahakuzgun/ravust/issues/26)).
