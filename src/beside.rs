@@ -335,7 +335,8 @@ impl Macros {
         let imports = data.as_deref().and_then(imports);
         self.variables.extend(OF_THE_SHELL.iter().filter(|n| has(n)).map(ToString::to_string));
         // The text can also come from a library in the macro, so the file itself is asked.
-        let (computes, asks) = (imports.as_ref().is_some_and(|i| can_only_compute(i) && data.as_deref().is_some_and(|d| !finds_more(i, d, dll))), has(FOLDER_VARIABLE));
+        let computes = if cfg!(target_os = "linux") { data.as_deref().is_some_and(|d| has_known_libraries(d) && crate::calls::opens_nothing(d)) } else { imports.as_ref().is_some_and(|i| can_only_compute(i) && data.as_deref().is_some_and(|d| !finds_more(i, d, dll))) };
+        let asks = has(FOLDER_VARIABLE);
         if computes && !asks { return; }
         let base = std::env::current_dir().unwrap_or_default();
         // Cargo leaves the list of source files beside everything that is compiled.
@@ -363,7 +364,7 @@ impl Macros {
         self.reads = Reads::Everything;
         self.git |= has(".git");
         // A table that cannot be read could name everything.
-        self.starts |= match imports { Some(i) => i.delayed || i.names.iter().any(|(_, n)| starts_programs(n)), None => !data.as_deref().is_some_and(starts_nothing) };
+        self.starts |= match imports { Some(i) => i.delayed || i.names.iter().any(|(_, n)| starts_programs(n)), None => !data.as_deref().is_some_and(|d| has_known_libraries(d) && starts_nothing(d)) };
         for s in read { match self.sources.iter_mut().find(|o| o.folder == s.folder) { Some(o) => o.texts.extend(s.texts), None => self.sources.push(s) } }
     }
 }
@@ -462,17 +463,21 @@ fn starts_programs(name: &str) -> bool {
 }
 
 /// Is this a macro for Linux that can start no program? What it asks for stands in it by name, but not from which library, so only libraries count
-/// that are known. Rust's library looks into the program itself for every backtrace. So each macro there can open files, and this says nothing about that.
+/// that are known. Whether it can open a file is another question (`calls.rs`).
 fn starts_nothing(data: &[u8]) -> bool {
     use object::{Object, ObjectSymbol, read::elf::ElfFile64};
-    const KNOWN: [&str; 8] = ["libc.", "libm.", "libgcc_s.", "libpthread.", "libdl.", "librt.", "libutil.", "ld-linux"];
     const STARTS: [&str; 9] = ["fork", "vfork", "clone", "exec", "fexec", "posix_spawn", "popen", "system", "wordexp"];
     let Ok(file) = ElfFile64::<object::Endianness>::parse(data) else { return false };
-    let Some(libraries) = needed(&file) else { return false };
     let mut names = file.dynamic_symbols().filter(|s| s.is_undefined()).map(|s| s.name());
     let is_harmless = |n: &str| { let n = n.trim_start_matches('_'); !STARTS.iter().any(|s| n.starts_with(s)) && !["dlopen", "dlmopen", "libc_fork", "libc_system"].contains(&n) };
     // One without a single name is none that rustc has made.
-    file.dynamic_symbols().any(|s| s.is_undefined()) && names.all(|n| n.is_ok_and(is_harmless)) && libraries.iter().all(|l| KNOWN.iter().any(|k| l.starts_with(k)) || l.starts_with("ld-") || l.starts_with("libc.musl"))
+    file.dynamic_symbols().any(|s| s.is_undefined()) && names.all(|n| n.is_ok_and(is_harmless))
+}
+
+/// Another library could do anything when the system loads it.
+fn has_known_libraries(data: &[u8]) -> bool {
+    const KNOWN: [&str; 9] = ["libc.", "libm.", "libgcc_s.", "libpthread.", "libdl.", "librt.", "libutil.", "ld-linux", "ld-musl"];
+    object::read::elf::ElfFile64::parse(data).ok().and_then(|f| needed(&f)).is_some_and(|l| l.iter().all(|l| KNOWN.iter().any(|k| l.starts_with(k))))
 }
 
 /// The libraries that the system loads together with this one.
