@@ -120,11 +120,23 @@ pub fn near(root: &Path, key: &str, home: &str, value: &dyn Fn(&str) -> Option<S
 /// Entries on the list of `key` that are whole, the newest first.
 pub fn others(root: &Path, key: &str) -> Vec<String> { known(&index(root, key)).into_iter().map(|m| m.entry).filter(|id| is_whole(&entry(root, id))).collect() }
 
-/// Held while a result is compared with the others of its kind and put beside them.
+/// Held while a result is compared with the others of its kind and put beside them. `None`: go on without the store.
 pub fn one_at_a_time(root: &Path, key: &str) -> Option<fs::File> {
     let f = super::pack::file(&root.join("make"), &format!("{key}.lock")).ok()?;
-    f.lock().ok()?;
-    Some(f)
+    waited_for(&f).then_some(f)
+}
+
+/// Waits until nobody else has this lock. Windows takes it from a process that ends in any way, but not from one that hangs, and then all other builds would hang as well.
+/// So nobody waits longer than ten minutes: whoever does compiles for itself, which costs time and changes nothing about the result.
+pub fn waited_for(f: &fs::File) -> bool {
+    let most = std::env::var(var!("TEST_LIMIT")).ok().and_then(|v| v.parse().ok()).map_or(std::time::Duration::from_secs(600), std::time::Duration::from_millis);
+    let (begun, mut pause) = (std::time::Instant::now(), std::time::Duration::from_millis(5));
+    loop {
+        match f.try_lock() { Ok(()) => return true, Err(fs::TryLockError::WouldBlock) => {} Err(fs::TryLockError::Error(_)) => return false }
+        if begun.elapsed() >= most { super::goes_on_alone(begun.elapsed().as_secs()); return false; }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(std::time::Duration::from_millis(100));
+    }
 }
 
 /// A new folder that becomes an entry with [`keep`].

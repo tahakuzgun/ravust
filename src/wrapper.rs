@@ -51,6 +51,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
     let name = if name.starts_with("build_script_") { format!("{package} (build script)") } else { name.to_owned() };
     let kind = if std::env::current_dir().is_ok_and(|d| crate::cold::store::is_package(&d)) { "Package" } else if after("--crate-type").is_some_and(|t| t == "lib" || t == "rlib") { "Lib" } else { "Linked" };
     let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| "compiled, the store does not keep this kind of call".into());
+    let what = crate::cold::alone().unwrap_or(what);
     // The last word of the store can be about keeping the result.
     let what = if ["taken", "linked", "compiled"].iter().any(|w| what.starts_with(w)) { what } else { format!("compiled, {what}") };
     write_line(&profile.join(crate::name::FOLDER), &name, kind, &format!("{what}{}", if code == 0 { "" } else { ", with errors" }));
@@ -913,6 +914,7 @@ impl Job<'_> {
                 else if program && let Some(said) = crate::cold::take_program(self.rustc, self.raw, &self.dir) { note = Some("linked from kept objects".to_owned()); Some((0, said, None)) } else { None };
             // The note says so far why the crate has to be made; somebody else may have done that.
             if made.is_some() && let Some(taken) = crate::cold::last().filter(|l| l.starts_with("taken")) { note = Some(taken); }
+            if made.is_none() && let Some(alone) = crate::cold::alone() { note = Some(format!("compiled, {alone}")); }
             (made.is_some(), note, made.unwrap_or_else(|| { let (code, said, _) = self.compile(None, plain); (code, said, None) }))
         };
         let ((is_made, note, (code, stderr, entry)), read) = match &around { Some(a) => self.beside(&a.call, start, make), None => (make(), None) };

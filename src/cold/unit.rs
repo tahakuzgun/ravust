@@ -485,7 +485,7 @@ impl Known {
         if store::is_full(&self.root) { log(&format!("{} {}: not kept, the drive of the store is nearly full", self.u.name, self.u.kind)); return None; }
         fs::create_dir_all(self.make.parent()?).ok()?;
         let lock = fs::File::create(self.make.with_extension("lock")).ok()?;
-        lock.lock().ok()?;
+        if !store::waited_for(&lock) { return None; }
         // `sweep` takes old ones away, but none that somebody holds.
         let _ = lock.set_modified(std::time::SystemTime::now());
         Some(lock)
