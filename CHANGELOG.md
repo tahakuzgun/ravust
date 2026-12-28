@@ -4,10 +4,10 @@ Changes that matter to people who use Ravust. A fault that could make a wrong pr
 
 ## Not released yet
 
-- A program could keep the code of an older C library. This happened when a tool replaced a `.lib` with one of the same size and kept the file's old time, as `robocopy` or `tar` do. In your own crates it took a library of more than 4 MB, in packages any library outside the project. The content counts now.
+- A program could keep the code of an older C library. This happened when a tool replaced a `.lib` with one of the same size and kept the file's old time, as `robocopy` or `tar` do. In your own crates it took a library of more than 4 MB, in packages any library outside the project. The content counts now ([#36](https://github.com/tahakuzgun/ravust/issues/36)).
 - Naming another crate with `-p` no longer compiles crates again ([#33](https://github.com/tahakuzgun/ravust/issues/33)). Cargo sets `CARGO_PRIMARY_PACKAGE` for the crates you name, and the tool took that for a change. A crate that reads the variable, itself or in a macro, is still compiled again.
 - A build no longer waits forever when another one hangs. Builds that want the same crate wait for the one that is making it. After ten minutes a build now compiles the crate itself, and `ravust why` says so.
-- From the second day on, a build could spend most of its time tidying the store. The store should be tidied once a day, but the time of the last tidying was never renewed, so every newly kept crate did it again, and all others waited for it.
+- From the second day on, a build could spend most of its time tidying the store. The store should be tidied once a day, but the time of the last tidying was never renewed, so every newly kept crate did it again, and all others waited for it ([#34](https://github.com/tahakuzgun/ravust/issues/34)).
 
 ## 0.1.1 (27 December 2026)
 

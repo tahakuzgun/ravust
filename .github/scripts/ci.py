@@ -79,7 +79,7 @@ def suites(a):
     mine = groups[part - 1]
     temp = quiet_folder('temp')
     env = dict(os.environ, TEMP=temp, TMP=temp, CARGO_TERM_COLOR='never')
-    pick = lambda s: ['--bins'] if s == 'bins' else ['--test', s]
+    pick = lambda s: ['-p', 'ravust', '-p', 'ravust-os', '--bins', '--lib'] if s == 'bins' else ['--test', s]
     print('suites:', *mine, flush=True)
     if subprocess.run(['cargo', 'test', '--locked', '--no-run', *[x for s in mine for x in pick(s)]], cwd=REPO, env=env).returncode:
         return [dict(name='the tests do not compile', ok=False, failed=[], passed=0, seconds=0)]
