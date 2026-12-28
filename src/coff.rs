@@ -22,6 +22,15 @@ pub fn is_object(d: &[u8]) -> bool { d.starts_with(&[0x64, 0x86]) || d.starts_wi
 /// Compiled resources can carry the name of a library.
 pub fn is_resource(d: &[u8]) -> bool { d.starts_with(&[0, 0, 0, 0, 0x20, 0, 0, 0]) }
 
+/// How far the list of sections reaches. `None`: this is no object for this processor.
+pub fn head(d: &[u8]) -> Option<usize> {
+    if !is_object(d) { return None; }
+    let (count, head) = if d.starts_with(&[0, 0, 0xff, 0xff]) { (word(d, 44)?, 56) } else { (half(d, 2)?, 20 + half(d, 16)?) };
+    Some(head + 40 * count)
+}
+/// Size and place of what the object asks of the linker. `d` reaches as far as [`head`] says.
+pub fn places_of_words(d: &[u8]) -> Vec<(usize, usize)> { sections(d).filter(|s| s.0 == b".drectve").map(|s| (s.1, s.2)).collect() }
+
 /// Name, size and place of each section, without anything else being read. Long names are cut.
 fn sections(d: &[u8]) -> impl Iterator<Item = (&[u8], usize, usize)> {
     let big = d.starts_with(&[0, 0, 0xff, 0xff]);

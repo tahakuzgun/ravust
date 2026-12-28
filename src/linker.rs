@@ -432,11 +432,19 @@ pub fn must_link(dir: &Path) -> Option<()> {
     state::write_atomic(&dir.join("link.json"), &serde_json::to_vec(&r).ok()?).ok()
 }
 
+/// Does something that was linked name a library by its place? Then nothing in the record tells whether that library is still the same.
+fn names_a_place(dir: &Path, r: &Record) -> bool {
+    let mut files: Vec<PathBuf> = r.inputs.keys().map(PathBuf::from).filter(|p| p.extension().is_some_and(|e| e == "rlib" || e == "lib" || e == "obj") && !p.parent().is_some_and(crate::same::is_of_the_system)).collect();
+    let Ok(own) = fs::read_dir(dir.join("objects")) else { return !r.inputs.is_empty() };
+    files.extend(own.filter_map(Result::ok).map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "o")));
+    state::for_each(&files, |f| crate::slots::names_a_place(f)).contains(&true)
+}
+
 /// Would linking what lies in this folder again give the same file?
 pub fn fits(dir: &Path) -> bool {
     let Some(mut r) = load(dir) else { return false };
     for (p, s) in &mut r.inputs { let Some(now) = state::stamp(Path::new(p)) else { return false }; *s = now; }
-    fs::read_to_string(dir.join("contents")).is_ok_and(|t| t == contents(&r))
+    !names_a_place(dir, &r) && fs::read_to_string(dir.join("contents")).is_ok_and(|t| t == contents(&r))
 }
 
 /// The program of an earlier state lies in the folder again. If everything it was linked from is the same, `again` puts it into place.
@@ -445,7 +453,7 @@ pub fn settle(dir: &Path) -> Option<()> {
     for o in &r.outputs { if o.is_file() { fs::remove_file(o).ok()?; } }
     let now: Option<BTreeMap<String, (u64, u128)>> = r.inputs.keys().map(|p| Some((p.clone(), state::stamp(Path::new(p))?))).collect();
     let then = std::mem::replace(&mut r.inputs, now?);
-    if fs::read_to_string(dir.join("contents")).ok()? != contents(&r) { r.inputs = then; return None; }
+    if fs::read_to_string(dir.join("contents")).ok()? != contents(&r) || names_a_place(dir, &r) { r.inputs = then; return None; }
     state::write_atomic(&dir.join("link.json"), &serde_json::to_vec(&r).ok()?).ok()
 }
 
@@ -518,7 +526,8 @@ pub fn recorded(dir: &Path) -> Option<Made> {
 /// Links again when a library changed since the last link.
 pub fn again(dir: &Path) -> Again {
     let Some(mut r) = load(dir) else { return Again::Impossible("no link record".into()) };
-    let mut same = true;
+    let _known = crate::slots::Contents::of(dir);
+    let mut same = !names_a_place(dir, &r);
     for (path, known) in &mut r.inputs {
         let Some(now) = state::stamp(Path::new(path)) else { return Again::Impossible(format!("{path} is gone")) };
         if now != *known { same = false; *known = now; }
