@@ -124,7 +124,7 @@ impl Below {
 const MOST: usize = 20_000;
 
 /// All files of the package, without version control and build output.
-fn files_of(dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
+pub fn files_of(dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
     for e in fs::read_dir(dir).ok()?.filter_map(Result::ok) {
         let p = e.path();
         if p.is_dir() { if e.file_name() != ".git" && !p.join("CACHEDIR.TAG").is_file() { files_of(&p, out)?; } } else if out.len() == MOST { return None; } else { out.push(p); }

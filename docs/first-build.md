@@ -160,6 +160,17 @@ It then runs again in the real folder, now and every time.
 * The store is not a safe place for results from people you do not trust. Everybody who can write to it can change your programs.
   It lies in your own profile, like cargo's folder of packages.
 
+## The same names on two computers
+
+`RAVUST_SHARED=<folder>` is the first step towards one store for two computers (#18). So far nothing is written to that folder: the setting
+only makes both computers give a package the same key and the same bytes. The folders of cargo, rustup and the store become fixed words in the
+key and, by `--remap-path-prefix`, in what rustc writes. A panic in a package then names `/ravust-cargo/registry/...` as its place, and a
+debugger has to be told where that is.
+
+These stay on the computer that made them: a result that still names a folder of it, build scripts and their runs, procedural macros and
+crates that use one which may open files, and everything made for `target-cpu=native`. A folder that a macro has turned into something else,
+a hash for example, can only be noticed when rustc says that the variable was read.
+
 ## What is measured
 
 A first build in a second folder, while the store holds the first folder's results. Processor seconds of cargo and everything it started.
