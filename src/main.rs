@@ -4,12 +4,14 @@ mod name;
 mod ahead;
 mod beside;
 mod call;
+mod calls;
 mod cli;
 mod coff;
 mod cold;
 mod config;
 mod coverage;
 mod debug_names;
+mod dwarf;
 mod inplace;
 mod slots;
 mod versions;
@@ -27,12 +29,14 @@ mod rest;
 mod same;
 mod seal;
 mod state;
+mod system;
 mod world;
 mod wrapper;
 
 use std::ffi::OsString;
 
 fn main() {
+    state::note_begin();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // The work after a build does not count as a build.
     if let Some(code) = cold::keep_noted(&args) { std::process::exit(code); }

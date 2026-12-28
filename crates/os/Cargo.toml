@@ -3,9 +3,12 @@ name = "ravust-os"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
-description = "The two calls of Windows that ravust needs and the standard library does not have"
+description = "The calls of the operating system that ravust needs and the standard library does not have"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tahakuzgun/ravust"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

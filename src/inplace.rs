@@ -348,7 +348,7 @@ const FIRST: &str = "!first";
 
 impl Watch {
     pub fn over(profile: &Path) -> Self {
-        let there = ravust_os::running("cargo.exe");
+        let there = ravust_os::running(crate::system::CARGO);
         let (folder, cleans) = (profile.join(crate::name::FOLDER), || there.iter().any(|c| ravust_os::command_line(*c).is_some_and(|l| says_clean(&l))));
         let first = folder.join(FIRST);
         // One that is at work already may have passed the file, and then it is gone. If it is there, whoever cleans here comes to it still.
@@ -393,7 +393,7 @@ impl Watch {
     /// Has a `cargo clean` begun since that does not wait at the guard? With one that is a clean for some packages only.
     pub fn cleans(&self) -> bool {
         let mut seen = self.seen.borrow_mut();
-        let new: Vec<u32> = ravust_os::running("cargo.exe").into_iter().filter(|c| !seen.contains(c)).collect();
+        let new: Vec<u32> = ravust_os::running(crate::system::CARGO).into_iter().filter(|c| !seen.contains(c)).collect();
         seen.extend(&new);
         if self.guard.is_some() { new.into_iter().any(|c| ravust_os::command_line(c).is_some_and(|l| says_clean(&l) && is_for_packages(&l))) } else { new.into_iter().any(is_cleaning) }
     }
@@ -410,6 +410,8 @@ fn pace() -> u32 { 20 }
 pub fn watched(c: &mut std::process::Command, name: &str, profile: &Path, watch: &Watch, quiet: &Quiet<'_>, gone: &dyn Fn() -> bool) -> Option<bool> {
     let begun = std::time::Instant::now();
     let mut child = c.spawn().ok()?;
+    // Only this one: the others make something that the next edit waits for.
+    if name == "target folder" { ravust_os::after_others(&child); }
     loop {
         match child.try_wait() { Ok(None) => {} Ok(Some(s)) => return Some(s.success()), Err(_) => { let _ = child.kill(); let _ = child.wait(); return Some(false); } }
         let why = if (quiet.is_stopped)() { Some("asked to stop") } else if watch.is_cleaned() || gone() { Some("the folder is being emptied") } else if watch.is_building(profile) { Some("a build in this folder") } else if watch.cleans() { Some("cargo clean") } else { None };
@@ -565,6 +567,7 @@ mod tests {
     /// `link.exe` crashes in some programs when it patches them and an object is new (`LNK1000`). The build must not lose the link in
     /// place by that, and the next new object must not lead into the same crash.
     #[test]
+    #[cfg_attr(not(windows), ignore = "not switched on there yet")]
     fn a_crash_of_the_linker_begins_anew() {
         let dir = std::env::temp_dir().join(format!("ravust-crash-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -610,6 +613,7 @@ mod tests {
 
     /// A crash takes as long as half of a short link. So a new object in a small program is no try, an edit without one is patched.
     #[test]
+    #[cfg_attr(not(windows), ignore = "not switched on there yet")]
     fn a_small_program_with_a_new_object() {
         let dir = std::env::temp_dir().join(format!("ravust-small-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);

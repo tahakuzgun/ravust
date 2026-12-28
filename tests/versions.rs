@@ -87,6 +87,7 @@ fn saved_while_it_is_compiled() {
 
 /// An older version comes back while parts of the store are gone or cut short.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn older_versions_with_holes_in_the_store() {
     let mut bad = Vec::new();
     let p = project("holes", "a");
@@ -169,6 +170,7 @@ fn stopped_while_a_version_from_elsewhere_is_in_place() {
 /// Git writes every file anew on the way back to a branch. By its time alone each one that a macro may read is another one then, but the content is what
 /// counts, also for the program's state that was there until this moment.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_program_with_a_macro_after_git_wrote_all_anew() {
     const MACRO: &str = "extern crate proc_macro;\n#[proc_macro] pub fn number(_: proc_macro::TokenStream) -> proc_macro::TokenStream { std::fs::read_to_string(std::path::Path::new(&std::env::var_os(\"CARGO_MANIFEST_DIR\").unwrap()).join(\"number.txt\")).unwrap().trim().parse().unwrap() }\n";
     // With crates of the project below the program and without.
