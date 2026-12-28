@@ -3,6 +3,7 @@
 
 mod small;
 use small::Project;
+use std::fs;
 
 const LIB: &str = "base/src/lib.rs";
 /// With this in a crate the place of a constant can matter.
@@ -177,4 +178,31 @@ fn a_macro_in_a_body_writes_an_exported_macro() {
     assert_eq!(p.both(), ("4".to_owned(), None));
     p.change(LIB, "make!(4)", "make!(5)");
     assert_eq!(p.both(), ("5".to_owned(), None));
+}
+
+/// Should kept crates ever not fit together under a program, that build fails, and the next one starts from nothing. On Linux rustc makes the
+/// program itself, and somebody has to hear what it says.
+#[test]
+fn a_program_above_crates_that_do_not_fit() {
+    let p = Project::new("unfit below", "a", "pub fn n() -> u32 { 1 }\n", "pub fn show() -> String { base::n().to_string() }\n", &[]);
+    assert_eq!(p.both(), ("1".to_owned(), None));
+    let units = || fs::read_dir(p.root.join("with/debug/.ravust")).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+    let unit = |name: &str| units().into_iter().find(|u| u.file_name().unwrap().to_str().unwrap().starts_with(name)).unwrap();
+    let out = |name: &str| std::path::PathBuf::from(fs::read_to_string(unit(name).join("out")).unwrap());
+    let hash = fs::read(out("base-")).unwrap()[24..40].to_vec();
+    // `middle` was made with another `base`, as far as its metadata says. Same size and time, in the kept copy too.
+    let kept = unit("middle-");
+    for ext in ["rmeta", "rlib"] {
+        let shown = out("middle-").with_extension(ext);
+        let from = kept.join(shown.file_name().unwrap());
+        let (mut data, time) = (fs::read(&from).unwrap(), fs::metadata(&from).unwrap().modified().unwrap());
+        let at: Vec<usize> = (0..data.len() - 16).filter(|i| data[*i..*i + 16] == hash[..]).collect();
+        assert_eq!(at.len(), 1);
+        data[at[0]] ^= 0xff;
+        for f in [&from, &shown] { let _ = fs::remove_file(f); fs::write(f, &data).unwrap(); fs::File::options().write(true).open(f).unwrap().set_modified(time).unwrap(); }
+    }
+    p.write("app/src/main.rs", "fn main() { println!(\"{}!\", middle::show()); }\n");
+    assert!(!p.succeeds(true), "the example shows nothing");
+    assert!(!units().iter().any(|u| u.join("state.json").is_file()), "nothing was dropped");
+    assert_eq!(p.both(), ("1!".to_owned(), None));
 }
