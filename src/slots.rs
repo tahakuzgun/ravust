@@ -143,7 +143,7 @@ type Known = HashMap<String, (Identity, u64)>;
 type Identity = (u64, u128, u128);
 static KNOWN: std::sync::LazyLock<std::sync::Mutex<Known>> = std::sync::LazyLock::new(Default::default);
 /// Two seconds: the coarsest time that a drive keeps.
-const CLOCK: u128 = 2_000_000_000;
+pub const CLOCK: u128 = 2_000_000_000;
 /// Not `contents`: that is the note of what a macro was linked from (`linker.rs`).
 const CONTENTS: &str = "read-contents";
 /// `None`: only its content tells a file from another one, on a drive of another computer or one that notes no changes.
