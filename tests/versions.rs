@@ -137,7 +137,8 @@ fn two_checkouts_at_once_and_a_stopped_build() {
 /// must not leave it there as the library of this version.
 ///
 /// The moment is too short to stop a process in it. So the notes are read as soon as they are there, the build is stopped a little later, while
-/// rustc runs, and the notes get the text they had: that is what a stop at that moment leaves on the disk.
+/// rustc runs, and the notes get the text they had: that is what a stop at that moment leaves on the disk. The mark that somebody works in the
+/// folder belongs to it. On a slow computer rustc can be ended before the tool, which then takes the mark away as after any error.
 #[test]
 fn stopped_while_a_version_from_elsewhere_is_in_place() {
     let mut bad = Vec::new();
@@ -158,7 +159,7 @@ fn stopped_while_a_version_from_elsewhere_is_in_place() {
         let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &build.id().to_string()]).output();
         let stopped = !build.wait().unwrap().success();
         // Notes that already say which version the library is are no fault.
-        if let Some((text, file)) = first.filter(|(t, _)| stopped && t.contains(&now)) { met += 1; fs::write(file, text).unwrap(); }
+        if let Some((text, file)) = first.filter(|(t, _)| stopped && t.contains(&now)) { met += 1; fs::write(file.with_file_name("open"), "").unwrap(); fs::write(file, text).unwrap(); }
         compare(&q, &format!("stopped, version {round}"), &mut bad);
     }
     println!("{met} times the notes named the present source over the other library");
