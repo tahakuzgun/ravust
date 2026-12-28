@@ -186,7 +186,9 @@ fn a_variable_of_a_macro_and_an_edit_below() {
     let (said, log) = p.build(true);
     assert!(said == "9 2" && log.contains("middle Lib: kept"), "{said}\n{log}");
     // Another shell: PowerShell and Git Bash set these.
-    p.env.extend([("PSModulePath", "C:\\none".to_owned()), ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.CPL".to_owned()), ("HOME", "/c/none".to_owned()), ("LANG", "C".to_owned()), ("PATH", format!("{};C:\\none", std::env::var("PATH").unwrap()))]);
+    p.env.extend([("PSModulePath", "C:\\none".to_owned()), ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.CPL".to_owned()), ("LANG", "C".to_owned()), ("PATH", format!("{}{}none", std::env::var("PATH").unwrap(), if cfg!(windows) { ";C:\\" } else { ":/" }))]);
+    // On Linux cargo and rustup live in there, so that is another cargo.
+    if cfg!(windows) { p.env.push(("HOME", "/c/none".to_owned())); }
     p.write("base/src/lib.rs", "pub fn n() -> u32 { 10 }\n");
     let (said, log) = p.build(true);
     assert!(said == "10 2" && log.contains("middle Lib: kept"), "{said}\n{log}");
@@ -279,6 +281,7 @@ fn what_a_build_script_reads() {
 
 /// `current` leads to the first version and then to the second one.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_junction_that_leads_elsewhere() {
     let mut bad = Vec::new();
     let one = Project::new("junction", "a", "pub fn n() -> u32 { 1 }\n", NUMBER, &[]);
@@ -296,6 +299,7 @@ fn a_junction_that_leads_elsewhere() {
 
 /// Another letter case of the same folder, and names of folders in the program.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn folders_in_the_program() {
     let mut bad = Vec::new();
     let base = "pub fn n() -> String { format!(\"{} {} {}\", env!(\"OUT_DIR\"), M, file!()) }\nconst M: usize = env!(\"OUT_DIR\").len();\n";

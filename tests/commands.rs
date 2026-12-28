@@ -27,8 +27,8 @@ fn run(root: &Path, program: &str, args: &[&str]) -> (bool, String) {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn set_up_build_explain_remove() {
-    if !cfg!(windows) { return; }
     let root = project("commands");
     let ravust = env!("CARGO_BIN_EXE_ravust");
     let file = root.join(".cargo/config.toml");
@@ -64,8 +64,8 @@ fn set_up_build_explain_remove() {
 
 /// What cargo and rustc make of a project does not depend on whether the tool was ever there.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn without_it_everything_is_as_before() {
-    if !cfg!(windows) { return; }
     let root = project("before");
     let ravust = env!("CARGO_BIN_EXE_ravust");
     // Files of a build from nothing, by name. Without incremental compilation the same source gives the same bytes; what is linked holds
@@ -100,8 +100,8 @@ fn without_it_everything_is_as_before() {
 
 /// Once for the user, and every project has it.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn set_up_for_every_project() {
-    if !cfg!(windows) { return; }
     let root = project("everywhere");
     let ravust = env!("CARGO_BIN_EXE_ravust");
     fs::create_dir_all(root.join("home")).unwrap();
@@ -118,8 +118,8 @@ fn set_up_for_every_project() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn another_wrapper_stays_in_the_chain() {
-    if !cfg!(windows) { return; }
     let root = project("chain");
     let ravust = env!("CARGO_BIN_EXE_ravust");
     let file = root.join(".cargo/config.toml");
@@ -131,4 +131,20 @@ fn another_wrapper_stays_in_the_chain() {
     assert!(after.contains("RAVUST_NEXT = \"other-tool\"") && after.contains("jobs = 3"), "{after}");
     assert!(run(&root, ravust, &["remove", "--here"]).0);
     assert_eq!(before, fs::read_to_string(&file).unwrap());
+}
+
+/// Two builds from the same terminal. Cargo gives the calls of both the same settings on Linux, and `why` took them for one.
+#[test]
+fn two_builds_are_two() {
+    let root = project("two_builds");
+    let ravust = env!("CARGO_BIN_EXE_ravust");
+    let build = || { let o = Command::new("cargo").args(["build", "--offline"]).current_dir(&root).env("RUSTC_WRAPPER", ravust).env_remove("RUSTC_WORKSPACE_WRAPPER").env("CARGO_TARGET_DIR", root.join("target")).env("RAVUST_COLD_DIR", root.join("store")).output().unwrap(); assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr)); };
+    let why = || { let (ok, text) = run(&root, ravust, &["why"]); assert!(ok, "{text}"); text };
+    build();
+    let first = why();
+    assert_eq!(first.lines().count(), 2, "{first}");
+    fs::write(root.join("top/src/main.rs"), "fn main() { println!(\"{} again\", low::text()); }\n").unwrap();
+    build();
+    let second = why();
+    assert!(second.starts_with("top  ") && second.lines().count() == 1, "only the last build\n{second}");
 }

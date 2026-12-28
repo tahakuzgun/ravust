@@ -7,9 +7,9 @@ No wrong program and no failing build is known, apart from what the first two li
 
 ## Known limits
 
-* A macro, derive or attribute with a well-known name (`event!`, `Builder`, `instrument`) that comes from another crate through a star import, or from a
-  crate that has the name of a well-known crate, counts as the well-known one. By its path or by a `use` it is seen.
-* `other::m!` beside an own `macro_rules! m` counts as the crate's own.
+* A macro, derive or attribute with a well-known name (`event!`, `Builder`, `instrument`) counts as the well-known one in two cases: it comes through a
+  star import from a crate that hands on a third one with a star, under a name given in its `Cargo.toml` (`package = "..."`), or its definition was written by
+  another macro. By its path, by a `use`, and by a star import in general it is seen.
 * Not a fault of the tool: a constant that asks for the place of its call through a `#[track_caller]` function, when the call stands in the text of a
   `macro_rules!` macro. After a new line above, cargo alone keeps the old number, because rustc takes it from its incremental state.
 * Packages linked once: which of two C libraries with the same function a program gets hangs on the linker, so such programs keep the ordinary link (the log of

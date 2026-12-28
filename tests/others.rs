@@ -1,6 +1,5 @@
 //! Faults that other caches of rustc's results had, looked for here.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
-#![cfg(windows)]
 
 mod small;
 use small::{Project, toml};

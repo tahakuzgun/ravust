@@ -9,9 +9,10 @@ call names them in another spelling, and some start in the folder of a package o
 python random_edits.py <folder> <seed> <minutes> [plain]      RAVUST_EXE names the tool, `plain` leaves out stopped builds and builds beside it.
 Five crates, a procedural macro and a program. The program prints a value for every item, so one line tells which item is wrong. A wrong state is
 kept as `<folder>/random<seed>/red<step>`. Only processes that this script has started are stopped."""
-import copy, glob, json, os, random, shutil, subprocess, sys, time
+import copy, glob, json, os, random, shutil, signal, subprocess, sys, time
+WINDOWS = os.name == 'nt'; EXE = '.exe' if WINDOWS else ''
 TOP, seed, minutes, MODE = os.path.abspath(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else 'all'
-TOOL = os.path.abspath(os.environ.get('RAVUST_EXE') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'target', 'release', 'ravust.exe'))
+TOOL = os.path.abspath(os.environ.get('RAVUST_EXE') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'target', 'release', 'ravust' + EXE))
 def toml(n, deps=(), rest='', ed='2024'): return f'[package]\nname = "{n}"\nversion = "0.1.0"\nedition = "{ed}"\n{rest}\n[dependencies]\n' + ''.join(f'{d} = {{ path = "../{d}" }}\n' for d in deps)
 class P:
     def __init__(s, name, files, sub='a'):
@@ -31,11 +32,11 @@ class P:
         for l in (s.log, s.clog):
             if tool and os.path.exists(l): os.remove(l)
         if clean: shutil.rmtree(tgt, ignore_errors=True)
-        e.update(CARGO_TARGET_DIR=tgt, RUSTC_WRAPPER=TOOL if tool else '', RAVUST_COLD_DIR=f'{s.top}/store', RAVUST_LOG=s.log, RAVUST_COLD_LOG=s.clog, CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=f'{s.top}/packages'.replace('/', '\\')); e.update(s.env); e.update(env)
+        e.update(CARGO_TARGET_DIR=tgt, RUSTC_WRAPPER=TOOL if tool else '', RAVUST_COLD_DIR=f'{s.top}/store', RAVUST_LOG=s.log, RAVUST_COLD_LOG=s.clog, CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=os.path.normpath(f'{s.top}/packages')); e.update(s.env); e.update(env)
         o = subprocess.run(['cargo', *args, '--offline'], cwd=s.root, env=e, capture_output=True, text=True, encoding='utf8', errors='replace')
         return o.returncode, o.stderr
     def out(s, tool):
-        o = subprocess.run([f'{s.root}/{"target" if tool else "plain"}/debug/app.exe'], capture_output=True, text=True, encoding='utf8', errors='replace', cwd=s.root); return f'{o.returncode} {o.stdout.strip()} {o.stderr.strip()[:300]}'
+        o = subprocess.run([f'{s.root}/{"target" if tool else "plain"}/debug/app{EXE}'], capture_output=True, text=True, encoding='utf8', errors='replace', cwd=s.root); return f'{o.returncode} {o.stdout.strip()} {o.stderr.strip()[:300]}'
 KINDS = ['plain','generic','inline','const','struct','trait','static','tls','extern','privconst','closure','line','vec','panic','drop','bag','constfn','inner','dynf','enum','gline','far','farfn','lineconst','twin','derived','atarg','atdefault','atassoc','atarray','atenum','atstatic','attrait','inconst','inlength','inblock','injected']
 # Every second seed is about lines that move: more of these items, and mostly edits that move them. Few items, because one that is compiled
 # rightly hides another one beside it.
@@ -178,11 +179,18 @@ class W:
             for v in c['envs']: body += f'pub fn env{v}() -> Option<&\'static str> {{ option_env!("GEN_{v}") }}\n'; show += f'    v.push(format!("c{i} env{v} {{:?}}", env{v}()));\n'
             f[f'c{i}/src/lib.rs'] = f'#![allow(warnings)]\n{body}\npub fn show() -> Vec<String> {{\n    let mut v = Vec::new();\n{show}    v\n}}\n'; f[f'c{i}/Cargo.toml'] = toml(f'c{i}', [f'c{d}' for d in c['deps']] + ['mac'], rest='[features]\nmore = []\n' + ('default = ["more"]\n' if s.feat and i < 2 else '')); f[f'c{i}/src/lib.rs'] += '#[cfg(feature = "more")] pub fn feat<T>(_: T) -> u8 { 1 }\n#[cfg(not(feature = "more"))] pub fn feat<T>(_: T) -> u8 { 0 }\n'
         f['app/Cargo.toml'] = toml('app', [f'c{i}' for i in s.c])
-        f['app/src/main.rs'] = 'fn main() { std::panic::set_hook(Box::new(|i| { let b = std::backtrace::Backtrace::force_capture().to_string(); let mut n = 0; for l in b.lines().map(str::trim) { if l.starts_with("at ") && !l.contains("rustc") { n += 1; if n < 4 { println!("  {}", l.rsplit(\'\\\\\').next().unwrap()); } } } println!("panic {}", i.location().unwrap()); }));\n' + ''.join(f'    for l in c{i}::show() {{ println!("{{l}}"); }}\n' + ''.join(f'    println!("app of c{i} text{k} {{:?}}", c{i}::text{k}());\n' for k in s.c[i]['texts']) for i in s.c) + '}\n'
+        f['app/src/main.rs'] = 'fn main() { std::panic::set_hook(Box::new(|i| { let b = std::backtrace::Backtrace::force_capture().to_string(); let mut n = 0; for l in b.lines().map(str::trim) { if l.starts_with("at ") && !l.contains("rustc") { n += 1; if n < 4 { println!("  {}", l.rsplit([\'\\\\\', \'/\']).next().unwrap()); } } } println!("panic {}", i.location().unwrap()); }));\n' + ''.join(f'    for l in c{i}::show() {{ println!("{{l}}"); }}\n' + ''.join(f'    println!("app of c{i} text{k} {{:?}}", c{i}::text{k}());\n' for k in s.c[i]['texts']) for i in s.c) + '}\n'
         return f
 def spell(r, path, cwd):
     """One folder in one of the ways in which people and tools write it."""
     p = os.path.normpath(path); way = r.randrange(9 if cwd else 7)
+    if not WINDOWS:
+        # A letter in another case or a backslash is another folder here.
+        if way == 1: return p + '/'
+        if way == 2: return p.replace('/', '//')[1:]
+        if way == 3: return f'{os.path.dirname(p)}/./{os.path.basename(p)}'
+        if way == 4: return f'{p}/../{os.path.basename(p)}'
+        return os.path.relpath(p, cwd) + '/' * (way - 7) if way > 6 else p
     if way == 0: return p
     if way == 1: return p.replace('\\', '/')
     if way == 2: k = r.randrange(3, len(p)); return p[:k] + p[k:].replace('\\', '/')
@@ -207,7 +215,11 @@ def strangers(top, folder):
     for f in glob.glob(f'{folder}/debug/.ravust/app-*/link.json'):
         l += [k for k in json.load(open(f, encoding='utf8'))['inputs'] if whole(k).startswith(whole(top) + os.sep) and not whole(k).startswith(own)]
     return l
-def kill(p): subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+def begin(cmd, **more): return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=not WINDOWS, **more)
+def kill(p):
+    """With all that it has started."""
+    if WINDOWS: subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+    elif p.poll() is None: os.killpg(p.pid, signal.SIGKILL)
 # Most of them come after rustc has written its list of files.
 ERRORS = ['fn broken() -> u32 { "x" }', 'fn broken() -> u32 { nothing_of_this_name() }', 'fn broken() -> u32 { "x" }', 'fn broken( {', 'use crate::nothing_of_this_name;', 'fn broken() { let s = String::new(); drop(s); drop(s); }', 'const BROKEN: () = panic!();', 'compile_error!("broken");', 'mod nowhere;', 'const BROKEN: &str = include_str!("nowhere.txt");']
 def main():
@@ -216,19 +228,19 @@ def main():
     ways = random.Random(seed + 1); second = {}; stay = None; work = None
     def tool(root, tgt):
         args, cwd, more = call(ways, root, ['build'], tgt)
-        e = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE', 'CARGO_TARGET'))}; e.update(RUSTC_WRAPPER=TOOL, RAVUST_COLD_DIR=f'{p.top}/store', RAVUST_LOG=p.log, CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=f'{p.top}/packages'.replace('/', '\\')); e.update(env()); e.update(more); e.update(patch())
+        e = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE', 'CARGO_TARGET'))}; e.update(RUSTC_WRAPPER=TOOL, RAVUST_COLD_DIR=f'{p.top}/store', RAVUST_LOG=p.log, CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=os.path.normpath(f'{p.top}/packages')); e.update(env()); e.update(more); e.update(patch())
         if os.path.exists(p.log): os.remove(p.log)
         o = subprocess.run(['cargo', *args, '--offline'], cwd=cwd, env=e, capture_output=True, text=True, encoding='utf8', errors='replace')
         return o.returncode, f'{" ".join(args)} in {cwd} {more}\n{o.stderr}'
     def start(args, tgt='target'):
         args, cwd, more = call(ways, p.root, args, tgt)
-        e = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE'))}; e.pop('CARGO_TARGET_DIR', None); e.update(RUSTC_WRAPPER=TOOL, RAVUST_COLD_DIR=f'{p.top}/store', CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=f'{p.top}/packages'.replace('/', '\\')); e.update(env()); e.update(more); e.update(patch())
-        return subprocess.Popen(['cargo', *args, '--offline'], cwd=cwd, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        e = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE'))}; e.pop('CARGO_TARGET_DIR', None); e.update(RUSTC_WRAPPER=TOOL, RAVUST_COLD_DIR=f'{p.top}/store', CARGO_BUILD_JOBS=os.environ.get('CARGO_BUILD_JOBS', '4'), RAVUST_COLD_PACK='0', RAVUST_COLD_PACKAGES=os.path.normpath(f'{p.top}/packages')); e.update(env()); e.update(more); e.update(patch())
+        return begin(['cargo', *args, '--offline'], cwd=cwd, env=e)
     # A program is patched only when the quiet work has made what that needs, or at once when it is told so.
     def patch(): return {'RAVUST_INPLACE': 'now'} if ways.random() < .4 else {}
     def quiet():
         e = {k: v for k, v in os.environ.items() if not k.startswith(('RAVUST', 'SCCACHE'))}; e.update(RAVUST_TEST_CARGO='nobody.exe', RAVUST_COLD_DIR=f'{p.top}/store', RAVUST_COLD_LOG=f'{p.top}/quiet.log')
-        return subprocess.Popen([TOOL, 'tidy-store', f'{p.top}/store'.replace('/', '\\')], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return begin([TOOL, 'tidy-store', os.path.normpath(f'{p.top}/store')], env=e)
     def lay(new, times={}):
         nonlocal now
         time.sleep(.03)
@@ -329,5 +341,5 @@ def main():
     if work: kill(work); work.wait()
     print(f'random{seed}: {step} steps, {count["failing"]} failing builds, {count["old"]} times cargo alone was old, {red} red', flush=True)
 def p2(p, tgt):
-    o = subprocess.run([f'{tgt}/debug/app.exe'], capture_output=True, text=True, encoding='utf8', errors='replace', cwd=p.root); return f'{o.returncode}\n{o.stdout}\n{o.stderr[:500]}'
+    o = subprocess.run([f'{tgt}/debug/app{EXE}'], capture_output=True, text=True, encoding='utf8', errors='replace', cwd=p.root); return f'{o.returncode}\n{o.stdout}\n{o.stderr[:500]}'
 if __name__ == '__main__': main()
