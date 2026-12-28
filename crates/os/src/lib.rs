@@ -52,6 +52,9 @@ pub fn no_error_boxes() { imp::no_error_boxes(); }
 #[must_use]
 pub fn cpp_name(name: &str) -> Option<String> { imp::cpp_name(name) }
 
+/// From now on the drive serves this program after everybody else. The class of the lowest priority is only about the processor. It is a wish: where the system does not know it nothing changes.
+pub fn after_others(child: &std::process::Child) { imp::after_others(child); }
+
 /// Does the computer run on its battery?
 #[must_use]
 pub fn on_battery() -> bool { imp::on_battery() }
@@ -349,6 +352,18 @@ mod imp {
 
     #[link(name = "ntdll")]
     unsafe extern "system" { fn NtQueryInformationProcess(process: *mut c_void, what: i32, to: *mut c_void, size: u32, needed: *mut u32) -> i32; }
+    #[link(name = "ntdll")]
+    unsafe extern "system" { fn NtSetInformationProcess(process: *mut c_void, what: i32, from: *const c_void, size: u32) -> i32; }
+
+    pub fn after_others(child: &std::process::Child) {
+        use std::os::windows::io::AsRawHandle;
+        const DRIVE_PRIORITY: i32 = 33;
+        // The same that Windows gives its own work in the background.
+        let very_low = 0u32;
+        // SAFETY: the handle belongs to `child` and lives as long as it, and the value is as long as said. Whether it was taken is of no matter.
+        unsafe { NtSetInformationProcess(child.as_raw_handle(), DRIVE_PRIORITY, (&raw const very_low).cast(), size_of::<u32>() as u32) };
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" { fn OpenProcess(rights: u32, inherit: i32, process: u32) -> *mut c_void; }
 
@@ -521,6 +536,7 @@ mod imp {
     pub struct Job;
     pub fn tie(_: &std::process::Child) -> Option<Job> { Some(Job) }
     pub fn hurry(_: &std::process::Child) {}
+    pub fn after_others(_: &std::process::Child) {}
     pub fn running(_: &str) -> Vec<u32> { Vec::new() }
     pub fn command_line(_: u32) -> Option<String> { None }
     pub fn free_memory() -> Option<u64> { None }

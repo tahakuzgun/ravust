@@ -2,6 +2,10 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
+## Not released yet
+
+- Target folders are compressed only while nobody builds ([#35](https://github.com/tahakuzgun/ravust/issues/35)). The work waited 15 minutes for a quiet moment and then began anyway, and a build in another folder did not end it. On a computer that builds without a break it took more of the drive than the builds. Without a quiet moment the folder stays as it is now, and the drive serves this work last.
+
 ## 0.1.1 (27 December 2026)
 
 - A program could crash at its start with `0xc0000005`, before `main`. It happened when your own crate called `LoadLibraryExW`, `GetStdHandle`, `WriteFile`, `FatalAppExitW` or `ExitProcess` through a package such as `windows-sys` and the packages were linked into a file of their own. With 0.1.0, `RAVUST_ONCE=0` avoids it ([#26](https://github.com/tahakuzgun/ravust/issues/26)).
