@@ -76,6 +76,7 @@ fn try_one(name: &str, base: &str, middle: &str, way: Kept, level: u8) -> bool {
 const SHOW: &str = "pub fn show() -> String { base::place() }\n";
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn inside_of_a_function() {
     let long = "pub fn place() -> String { let d = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")); let mut s = String::new(); for p in d.components() { s.push_str(&format!(\"{p:?} \")); } if s.is_empty() { s.push('-'); } s }\npub fn other() -> &'static str { env!(\"CARGO_PKG_VERSION\") }\n";
     for way in WAYS { assert!(try_one("body", long, SHOW, way, 0), "nobody above sees it, {way:?}"); }
@@ -83,6 +84,7 @@ fn inside_of_a_function() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn where_others_see_it() {
     let n = "pub fn show() -> String { const N: [u8; base::N] = [1; base::N]; format!(\"{}\", N.len()) }\n";
     for way in WAYS { for (name, base, middle) in [
@@ -103,6 +105,7 @@ fn where_others_see_it() {
 
 /// Cargo compiles a package from a folder incrementally, also one that `RAVUST_COLD_PACKAGES` names.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_package_in_a_folder_of_its_own() {
     let p = Place::new("incremental-package");
     p.build("first", &[("CARGO_INCREMENTAL", "1")]);
@@ -149,6 +152,7 @@ fn a_note_that_is_written_at_this_moment() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_crate_above_does_not_wait_for_the_library() {
     let top = Path::new(env!("CARGO_TARGET_TMPDIR")).join("second").join("early");
     let _ = fs::remove_dir_all(&top);

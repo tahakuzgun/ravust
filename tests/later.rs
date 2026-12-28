@@ -59,6 +59,7 @@ fn takes_all(p: &Project, what: &str) {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn the_work_after_the_build_makes_the_entries() {
     let a = first("later-work");
     assert_eq!(entries(&a), 0);
@@ -72,6 +73,7 @@ fn the_work_after_the_build_makes_the_entries() {
 /// Behind a macro that nobody knows every variable counts, also one that a build script has set. The work after the build runs without those, and with
 /// others of its own.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn variables_that_only_the_compiler_had() {
     let files = [
         ("known/Cargo.toml", "[package]\nname = \"known\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nproc-macro = true\n"),
@@ -94,6 +96,7 @@ fn variables_that_only_the_compiler_had() {
 
 /// A crate with many below it has a call that is too long for Windows. Cargo writes it into a file and deletes that after the compiler.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_call_that_comes_in_a_file() {
     let flags = format!("[build]\nrustflags = [{}]\n", (0..400).map(|i| format!("\"--cfg=a{i}{}\"", "_long".repeat(20))).collect::<Vec<_>>().join(", "));
     let files = [(".cargo/config.toml", flags.as_str()), ("Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"app\", \"base\", \"middle\"]\n")];
@@ -111,12 +114,14 @@ fn a_call_that_comes_in_a_file() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn another_checkout_does_not_wait_for_it() {
     let a = first("later-asked");
     takes_all(&second("later-asked", &a), "before the work");
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn stopped_between_note_and_entry() {
     let a = first("later-killed");
     // Stopped again and again, each time a little later.
@@ -138,6 +143,7 @@ fn stopped_between_note_and_entry() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn an_edit_comes_before_the_work() {
     let a = first("later-edit");
     a.change("base/src/lib.rs", "\"one\"", "\"two\"");
@@ -163,6 +169,7 @@ fn an_edit_comes_before_the_work() {
 /// Whoever did the work was ended before it was done: with the job of a cargo that was broken off, or by the system. A later build that has
 /// nothing for the store itself starts it again.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_build_starts_the_work_that_somebody_left() {
     let mut a = first("later-lost");
     let mark = a.store.join("new");

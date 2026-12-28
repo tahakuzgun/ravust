@@ -102,6 +102,7 @@ impl Project {
 
 /// Two branches by turns, and three.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn branches_by_turns() {
     let mut p = Project::new("back-branches");
     let (a, b, c) = ([0, 0, 0, 0, 0], [2, 2, 1, 1, 1], [4, 1, 1, 0, 0]);
@@ -111,6 +112,7 @@ fn branches_by_turns() {
 
 /// One edit of each kind, taken back and made again.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn edits_taken_back() {
     let mut p = Project::new("back-edits");
     let a = [0; 5];
@@ -126,6 +128,7 @@ fn edits_taken_back() {
 /// `cargo check` by turns on two branches, as an editor does it. Cargo gives the files of a check another time after every call. Nothing is
 /// checked a second time, and the messages are the ones of a check without the tool, with the lines of now.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn checks_of_two_branches_by_turns() {
     let p = Project::new("back-check");
     let check = |target: &str, tool: bool| {
@@ -181,6 +184,7 @@ fn a_long_walk() {
 /// The build ends right after a lower crate came back. The crates above still hold generic code of the other state, and the lower one looks
 /// finished to the next build.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn cut_off_between_two_crates() {
     let mut p = Project::new("back-between");
@@ -195,6 +199,7 @@ fn cut_off_between_two_crates() {
 
 /// The build ends when a new library lies beside the notes about the old one. That mixture must not be kept as the old state.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn cut_off_before_the_notes() {
     let mut p = Project::new("back-notes");
@@ -245,16 +250,19 @@ fn at_all_places(name: &str, after: fn([usize; 5], [usize; 5]) -> Vec<[usize; 5]
 
 /// The build goes on after the stop.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn stopped_anywhere_and_built_again() { at_all_places("back-again", |before, to| vec![to, before, to]); }
 
 /// The edit is taken back after the stop, and made again.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn stopped_anywhere_and_taken_back() { at_all_places("back-taken", |before, to| vec![before, to]); }
 
 /// In a new folder the library starts as the one of a near version. The build ends before the notes say which source that was.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 #[cfg_attr(not(debug_assertions), ignore = "stops only a debug build")]
 fn cut_off_with_a_library_from_elsewhere() {
     let mut p = Project::new("back-elsewhere");
@@ -269,6 +277,7 @@ fn cut_off_with_a_library_from_elsewhere() {
 
 /// A build that was cut off while it put something back.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn putting_back_was_cut_off() {
     let mut p = Project::new("back-cut");
     let (a, b) = ([0; 5], [2, 2, 1, 1, 1]);

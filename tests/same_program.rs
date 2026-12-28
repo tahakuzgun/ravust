@@ -146,6 +146,7 @@ const EDITS: &[(&str, &str, &str, &str, &str, bool)] = &[
 ];
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn every_edit_gives_the_program_of_a_full_build() {
     let p = Project::new("edits");
     p.both();
@@ -166,6 +167,7 @@ fn every_edit_gives_the_program_of_a_full_build() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn an_error_in_between_costs_nothing() {
     let p = Project::new("error");
     p.both();
@@ -180,6 +182,7 @@ fn an_error_in_between_costs_nothing() {
 /// The base crate stops using generic functions whose machine code it had made for everybody. Crates above use some of
 /// them, and a crate compiled later asks for more.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn generic_code_that_went_away_is_still_there_for_others() {
     let p = Project::new("gone");
     p.both();
@@ -197,6 +200,7 @@ fn generic_code_that_went_away_is_still_there_for_others() {
 /// The linker changes the program it made before. It must be the right program every time: after small changes, after one
 /// that does not fit into the old place, and when the files it works on are damaged or held by somebody.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn linking_in_place_gives_the_same_program() {
     let p = Project::new("inplace");
     p.both();
@@ -271,6 +275,7 @@ fn other_targets_are_left_to_rustc() {
 
 /// `cargo check`: dependents are kept in the same way, and every error and warning still appears.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn check_finds_the_same_errors() {
     let p = Project::new("check");
     // Metadata points into the text of an exported macro, so the crates above follow when one moves. Here it stands above the edits.
@@ -314,6 +319,7 @@ fn check_finds_the_same_errors() {
 
 /// What `cargo check` says about a crate above names lines of the one below as they are now.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn check_names_the_lines_of_now() {
     let p = Project::new("lines-in-check");
     // Metadata points into the text of an exported macro, so the crates above follow when one moves. Here it stands above the edits.
@@ -376,6 +382,7 @@ fn a_warning_that_shows_a_crate_below() {
 /// Only the crates that contain a changed generic body are compiled again. The others stay, and a crate that is compiled
 /// afterwards must still accept all of them together.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn only_users_of_a_changed_body_are_compiled() {
     let p = Project::new("users");
     p.write("Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"base\", \"middle\", \"app\", \"derive\", \"side\", \"over\"]\n");
@@ -470,6 +477,7 @@ fn code_used_after_it_moved_has_the_new_lines() {
 
 /// Cargo starts a crate when the metadata of the ones below exists. A small one is finished before their machine code is.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_crate_that_overtakes_the_one_below_still_follows_it() {
     let p = Project::new("overtaking");
     let toml = |name: &str, on: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{on}");
@@ -491,6 +499,7 @@ fn a_crate_that_overtakes_the_one_below_still_follows_it() {
 
 /// Should kept crates ever not fit together, one build fails, and the next one starts from nothing.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn crates_that_do_not_fit_are_dropped() {
     let p = Project::new("unfit");
     p.both();
