@@ -32,7 +32,7 @@ SECONDS = dict(
     places=37, recorded=14, release=13, rest=23, same=13, same_program=86, second=16, settings=43, shared_image=171, stand_in=4, state_above=16,
     stopped=15, store=51, surroundings=46, thinner=3, together=12, uninstall=30, unseen=6, versions=62)
 # These fail when Ravust makes a wrong program. The others are about disk space, commands, settings and speed, and run every night.
-QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'once', 'os', 'other_targets', 'outside',
+QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'named', 'once', 'os', 'other_targets', 'others', 'outside',
          'places', 'recorded', 'same_program', 'state_above', 'surroundings', 'unseen']
 LONGEST = 900  # A suite that needs more seconds hangs.
 

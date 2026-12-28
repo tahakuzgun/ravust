@@ -178,6 +178,9 @@ pub fn hurry(_: &Child) {}
 pub fn no_error_boxes() {}
 pub fn cpp_name(_: &str) -> Option<String> { None }
 
+/// Whoever works in the quiet was started behind all others ([`start_apart`]), and the programs it starts are so from the beginning.
+pub fn after_others(_: &std::process::Child) {}
+
 /// Apart: a session of its own, so that Ctrl+C in the terminal and its end do not reach it, and no open file of this process. A `flock` that
 /// a script holds over `cargo build` would otherwise stay until the work has ended.
 pub fn start_apart(program: &Path, args: &[&OsStr], folder: &Path) -> io::Result<()> {

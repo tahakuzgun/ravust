@@ -93,7 +93,8 @@ jobs:
 
   tell:
     name: open an issue when something is red
-    if: ${{ always() && github.repository == 'tahakuzgun/ravust' }}
+    # A run that somebody starts on a branch says it there.
+    if: ${{ always() && github.repository == 'tahakuzgun/ravust' && github.ref == 'refs/heads/main' }}
     needs: [suites, linux, programs, advisories]
     runs-on: ubuntu-latest
     timeout-minutes: 5
