@@ -15,6 +15,7 @@ use crate::lines;
 use crate::objects;
 use crate::state::{self, FileId, State};
 use crate::versions;
+use crate::world::World;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
@@ -467,10 +468,12 @@ impl Job<'_> {
         now.gone.clear();
         now.stderr = stderr.to_owned();
         let mut facts = old.interface.clone();
+        let world = World::of(&self.call);
         for path in changed.iter().chain(&old.edited) {
             let Ok(text) = fs::read_to_string(path) else { no!("{path} cannot be read") };
             // The other files were read with the names of before.
-            if interface::hides_a_known_one(&interface::macro_names(&text).difference(&old.macros).cloned().collect()) { no!("{path} has another macro with a well-known name"); }
+            let names = interface::settled(interface::all_names(&text, &world).into_iter().chain(old.macros.iter().cloned()).collect());
+            if interface::hides_a_known_one(&names.difference(&old.macros).cloned().collect()) { no!("{path} has another macro with a well-known name"); }
             facts.insert(path.clone(), interface::of(&text, &old.macros, self.call.edition >= 2021));
             let Some(id) = state::identify(Path::new(path), None) else { no!("{path} cannot be read") };
             if state::saved_since(Path::new(path), &id, start) { no!("{path} was saved while the compiler ran"); }
@@ -1093,12 +1096,13 @@ pub fn is_about<'a>(facts: &[u8], sources: impl IntoIterator<Item = &'a str>) ->
 fn read_source(files: Vec<String>, before: Option<&State>, own: &Call, kind: Kind, call: &str, start: u128) -> std::io::Result<Read> {
     let missing = |what: &str| std::io::Error::other(what.to_owned());
     let mut r = Read { start, inputs: BTreeMap::new(), macros: BTreeSet::new(), interface: BTreeMap::new(), beside: None };
+    let world = World::of(own);
     let looked = state::for_each(&files, |f| {
         let id = state::identify(Path::new(f), before.and_then(|b| b.inputs.get(f))).ok_or_else(|| missing(f))?;
         // rustc may have read the text before that. Nobody knows, so nothing is remembered.
         if state::saved_since(Path::new(f), &id, start) { return Err(missing(&format!("{f} was saved while the compiler ran"))); }
         let text = if kind != Kind::Linked && f.ends_with(".rs") { fs::read_to_string(f).ok() } else { None };
-        Ok((id, text.map(|t| (interface::macro_names(&t), t))))
+        Ok((id, text.map(|t| (interface::all_names(&t, &world), t))))
     });
     let mut texts = Vec::new();
     for (f, l) in files.into_iter().zip(looked) {
@@ -1106,6 +1110,7 @@ fn read_source(files: Vec<String>, before: Option<&State>, own: &Call, kind: Kin
         if let Some((mut names, t)) = text { r.macros.append(&mut names); texts.push((f.clone(), t)); }
         r.inputs.insert(f, id);
     }
+    r.macros = interface::settled(std::mem::take(&mut r.macros));
     // Reading the source takes longer than everything else here, and most files are the ones of last time.
     let before = before.filter(|b| b.macros == r.macros && b.call == call);
     let facts = state::for_each(&texts, |(f, t)| {

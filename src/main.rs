@@ -27,6 +27,7 @@ mod rest;
 mod same;
 mod seal;
 mod state;
+mod world;
 mod wrapper;
 
 use std::ffi::OsString;
@@ -63,7 +64,7 @@ fn same_interface() -> i32 {
         if known.0 != dir {
             let mut list = Vec::new();
             rust_files(std::path::Path::new(dir), &mut list);
-            let names: BTreeSet<String> = list.iter().flat_map(|f| interface::macro_names(&read(f))).collect();
+            let names: BTreeSet<String> = list.iter().flat_map(|f| interface::macro_names(&read(f), &world::World::default())).collect();
             known = (dir.to_owned(), names.clone(), list.into_iter().map(|f| { let t = read(&f); (f, interface::of(&t, &names, true)) }).collect());
         }
         let mut after = known.2.clone();
