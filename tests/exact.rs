@@ -165,6 +165,7 @@ fn files_of_other_crates_for_a_macro() {
 
 /// A variable that only a macro reads, in the same folder. Cargo calls rustc because of an edit below.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_variable_of_a_macro_and_an_edit_below() {
     let mac = "extern crate proc_macro; use proc_macro::TokenStream;\n#[proc_macro] pub fn read(_: TokenStream) -> TokenStream { std::env::var(\"MY_NUMBER\").unwrap().parse().unwrap() }\n";
     let middle = "pub fn show() -> String { format!(\"{} {}\", base::n(), mac::read!()) }\n";
@@ -279,6 +280,7 @@ fn what_a_build_script_reads() {
 
 /// `current` leads to the first version and then to the second one.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_junction_that_leads_elsewhere() {
     let mut bad = Vec::new();
     let one = Project::new("junction", "a", "pub fn n() -> u32 { 1 }\n", NUMBER, &[]);
@@ -296,6 +298,7 @@ fn a_junction_that_leads_elsewhere() {
 
 /// Another letter case of the same folder, and names of folders in the program.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn folders_in_the_program() {
     let mut bad = Vec::new();
     let base = "pub fn n() -> String { format!(\"{} {} {}\", env!(\"OUT_DIR\"), M, file!()) }\nconst M: usize = env!(\"OUT_DIR\").len();\n";

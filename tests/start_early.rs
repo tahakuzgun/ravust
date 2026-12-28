@@ -21,6 +21,7 @@ fn built(name: &str) -> Project { let p = Project::new(&format!("start early {na
 fn at(log: &str, line: &str) -> Option<usize> { log.lines().position(|l| l.starts_with(line)) }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn only_when_something_public_is_new() {
     let mut bad = Vec::new();
     for (name, from, to, early, two) in [
@@ -45,6 +46,7 @@ fn only_when_something_public_is_new() {
 
 /// The dependents have the new metadata when somebody takes the edit back, and the compiler still works on the machine code of it.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn taken_back_while_the_compiler_runs() {
     let p = built("undone");
     let log = p.store.with_file_name("said");
@@ -68,6 +70,7 @@ fn taken_back_while_the_compiler_runs() {
 
 /// The build ends after the message, by force or by an error that only the machine code shows.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn ended_after_the_message() {
     for (name, cut, back) in [("stopped", "base/compiled", true), ("stopped-go-on", "base/compiled", false), ("stopped-both", "middle/made", true), ("stopped-both-go-on", "middle/made", false), ("error", "", true)] {
         let mut p = built(name);

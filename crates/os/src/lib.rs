@@ -16,7 +16,8 @@ pub fn free_space(folder: &Path) -> Option<u64> { imp::free_space(folder) }
 /// tee log`) would wait until the last holder has ended.
 pub fn start_apart(program: &Path, args: &[&std::ffi::OsStr], folder: &Path) -> std::io::Result<()> { imp::start_apart(program, args, folder) }
 
-/// Processor time in milliseconds that a process started by this one has used. It may have ended.
+/// Processor time in milliseconds that a process started by this one has used. It may have ended, but on Linux nobody
+/// may have waited for it yet.
 pub fn processor_time(of: &std::process::Child) -> Option<u64> { imp::processor_time(of) }
 
 /// How many names the file has. `None` when the system does not say.
@@ -33,13 +34,18 @@ pub fn is_remote(file: &Path) -> bool { imp::is_remote(file) }
 /// The same for this process.
 pub fn own_processor_time() -> Option<u64> { imp::own_processor_time() }
 
-/// Numbers of the processes whose program has this name.
+/// Numbers of the processes whose program has this name, on Windows with its `.exe`.
 #[must_use]
 pub fn running(name: &str) -> Vec<u32> { imp::running(name) }
 
 /// The command a process was started with. `None` when it is gone or belongs to somebody else.
 #[must_use]
 pub fn command_line(process: u32) -> Option<String> { imp::command_line(process) }
+
+/// The nearest process above this one whose program has this name, as a word that no other process ever has. Linux only: Windows does not say for
+/// certain who has started a process.
+#[must_use]
+pub fn above(name: &str) -> Option<String> { imp::above(name) }
 
 /// Bytes of memory that are free now.
 #[must_use]
@@ -387,6 +393,8 @@ mod imp {
         Some(String::from_utf16_lossy(&bytes.get(at..at + long)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()))
     }
 
+    pub fn above(_: &str) -> Option<String> { None }
+
     /// `MEMORYSTATUSEX`
     #[repr(C)]
     #[derive(Default)]
@@ -502,7 +510,11 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod imp;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     use std::path::Path;
     pub struct Guard;
@@ -512,7 +524,6 @@ mod imp {
         pub fn wait(&self, _: u32) -> bool { false }
         pub fn wait_any(_: &[&Self], _: u32) -> bool { false }
     }
-    #[cfg(unix)]
     #[cfg(unix)]
     pub fn links(file: &Path) -> Option<u32> { use std::os::unix::fs::MetadataExt; std::fs::metadata(file).ok().and_then(|m| u32::try_from(m.nlink()).ok()) }
     #[cfg(not(unix))]
@@ -534,11 +545,12 @@ mod imp {
     pub fn processor_time(_: &std::process::Child) -> Option<u64> { None }
     pub fn own_processor_time() -> Option<u64> { None }
     pub struct Job;
-    pub fn tie(_: &std::process::Child) -> Option<Job> { Some(Job) }
+    pub fn tie(_: &std::process::Child) -> Option<Job> { None }
     pub fn hurry(_: &std::process::Child) {}
     pub fn after_others(_: &std::process::Child) {}
     pub fn running(_: &str) -> Vec<u32> { Vec::new() }
     pub fn command_line(_: u32) -> Option<String> { None }
+    pub fn above(_: &str) -> Option<String> { None }
     pub fn free_memory() -> Option<u64> { None }
     pub fn no_error_boxes() {}
     pub fn cpp_name(_: &str) -> Option<String> { None }

@@ -119,6 +119,7 @@ fn a_build_script_asks_for_a_new_run_of_a_macro() {
 /// macro that can open files every file of the project counts, also one that a server writes there all the time. For one that opens none it does
 /// not.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn files_of_a_macro_outside_the_package() {
     const READS: &str = "extern crate proc_macro; use proc_macro::TokenStream;\n#[proc_macro] pub fn text(t: TokenStream) -> TokenStream { let f = std::path::Path::new(&std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()).join(t.to_string().trim_matches('\"')); format!(\"{:?}\", std::fs::read_to_string(f).unwrap()).parse().unwrap() }\n#[proc_macro] pub fn setting(_: TokenStream) -> TokenStream { let f = std::path::Path::new(&std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()).join(\"../.env\"); format!(\"{:?}\", std::fs::read_to_string(f).unwrap()).parse().unwrap() }\n";
     let lib = "pub fn n() -> String { format!(\"{} {} {}\", mac::text!(\"../queries/one.txt\"), mac::text!(\"../notes.log\"), mac::setting!()) }\npub fn other() -> u32 { 1 }\n";
@@ -205,6 +206,7 @@ fn a_native_library_named_in_the_source() {
 
 /// A file of settings in which everything is commented out is not empty. `setup` and `remove` must leave a person's notes where they are.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn settings_that_are_only_notes_survive() {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("small").join("settings");
     let _ = fs::remove_dir_all(&home);

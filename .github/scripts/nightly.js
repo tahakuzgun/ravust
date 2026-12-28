@@ -10,7 +10,7 @@ const GROUPS = [
   [/^random workspaces/, 'random workspaces and edits'],
   [/^the tests do not compile$/, 'compiling the tests'],
 ]
-const JOBS = { suites: 'suites job', programs: 'programs job', advisories: 'check for known faults in dependencies' }
+const JOBS = { suites: 'suites job', linux: 'Linux job', programs: 'programs job', advisories: 'check for known faults in dependencies' }
 
 /** What failed, each once: tests by name, and what has none by its suite, group or job. */
 function failed(rows, needs) {
