@@ -410,6 +410,8 @@ fn pace() -> u32 { 20 }
 pub fn watched(c: &mut std::process::Command, name: &str, profile: &Path, watch: &Watch, quiet: &Quiet<'_>, gone: &dyn Fn() -> bool) -> Option<bool> {
     let begun = std::time::Instant::now();
     let mut child = c.spawn().ok()?;
+    // Only this one: the others make something that the next edit waits for.
+    if name == "target folder" { ravust_os::after_others(&child); }
     loop {
         match child.try_wait() { Ok(None) => {} Ok(Some(s)) => return Some(s.success()), Err(_) => { let _ = child.kill(); let _ = child.wait(); return Some(false); } }
         let why = if (quiet.is_stopped)() { Some("asked to stop") } else if watch.is_cleaned() || gone() { Some("the folder is being emptied") } else if watch.is_building(profile) { Some("a build in this folder") } else if watch.cleans() { Some("cargo clean") } else { None };

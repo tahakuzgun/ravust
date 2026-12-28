@@ -138,7 +138,7 @@ pub fn find(root: &Path, key: &str) -> Option<Later> {
 /// Once a day: notes about target folders that no longer exist go.
 fn tidy(root: &Path) {
     let stamp = root.join("later").join("tidied");
-    if fs::metadata(&stamp).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() < 24 * 3600)) || fs::write(&stamp, b"").is_err() { return; }
+    if fs::metadata(&stamp).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() < 24 * 3600)) || crate::state::mark(&stamp).is_err() { return; }
     for e in fs::read_dir(root.join("later").join("unit")).into_iter().flatten().filter_map(Result::ok).filter(|e| store::is_mine(&e.file_name())) {
         if !read(&e.path()).is_some_and(|l| l.is_there()) { let _ = fs::remove_file(e.path()); }
     }
