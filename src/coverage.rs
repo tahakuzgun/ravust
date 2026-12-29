@@ -114,7 +114,7 @@ pub fn run() -> i32 {
                 let mut c = Crate::default();
                 let mut files = Vec::new();
                 crate::rust_files(&std::path::Path::new(&root).join(dir), &mut files);
-                c.macros = files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).flat_map(|t| crate::interface::macro_names(&t)).collect();
+                c.macros = files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).flat_map(|t| crate::interface::macro_names(&t, &crate::world::World::default())).collect();
                 for f in &files { if let Ok(t) = std::fs::read_to_string(f) { let i = crate::interface::of(&t, &c.macros, true); c.facts.insert(f.clone(), i); } }
                 for f in files { if let Some((p, w)) = std::fs::read_to_string(&f).ok().and_then(|t| parse(&t)) { c.all.extend(w); c.files.insert(f, p); } }
                 crates.insert(name.to_owned(), c);

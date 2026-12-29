@@ -249,9 +249,9 @@ pub fn key(dir: &Path, program: &str, args: &[String], cwd: Option<&Path>, env: 
             let name = format!("{flag}{}", own_name(&p)?);
             return Some((format!("{name} {content}\n"), Some((name, size, content))));
         }
+        if kind == "rlib" && !p.parent().is_some_and(is_of_the_system) && crate::slots::names_a_place(&p) { return None; }
         // The metadata in a library is nothing for the linker. The times in the heads of its objects are made from their content.
         if kind == "rlib" && crate::wrapper::unit_of(&p).is_some() && let Some(c) = crate::slots::content(&p) { return is(format!("{a} {c:x}\n")); }
-        if kind == "rlib" && crate::wrapper::unit_of(&p).is_some() && names_a_place(&fs::read(&p).ok()?) { return None; }
         // Libraries of packages are never written in place, and in many target folders they are one file whose change is told by every new name.
         if kind == "rlib" || p.parent().is_some_and(is_of_the_system) { return is(format!("{a} {} {:?}\n", p.display(), state::stamp(&p)?)); }
         if ["lib", "obj"].contains(&kind.as_str()) {

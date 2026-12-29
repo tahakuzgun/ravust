@@ -19,7 +19,9 @@ const RULES: &str = "#[track_caller] pub const fn here() -> u32 { std::panic::Lo
 fn run(cases: &[(&str, &str, &str, &str)]) {
     let mut bad = Vec::new();
     for (name, base, from, to) in cases {
-        let files = [("mac/Cargo.toml", &*toml("mac", &[], "[lib]\nproc-macro = true\n")), ("mac/src/lib.rs", MAC), ("base/Cargo.toml", &*toml("base", &["mac", "rules"], "")), ("rules/Cargo.toml", &*toml("rules", &[], "")), ("rules/src/lib.rs", RULES)];
+        let files = [("mac/Cargo.toml", &*toml("mac", &[], "[lib]\nproc-macro = true\n")), ("mac/src/lib.rs", MAC), ("base/Cargo.toml", &*format!("{}log = {{ path = \"../other\", package = \"other\" }}\n", toml("base", &["mac", "rules", "hands", "names", "tracing"], ""))), ("rules/Cargo.toml", &*toml("rules", &[], "")), ("rules/src/lib.rs", RULES),
+            ("hands/Cargo.toml", &*toml("hands", &["mac"], "")), ("hands/src/lib.rs", "pub mod inner;\npub use inner::*;\n"), ("hands/src/inner.rs", "pub use mac::*;\n"), ("names/Cargo.toml", &*toml("names", &["mac"], "")), ("names/src/lib.rs", "pub use mac::{event};\n"),
+            ("tracing/Cargo.toml", &*toml("tracing", &["mac"], "")), ("tracing/src/lib.rs", "pub use mac::event;\n"), ("other/Cargo.toml", &*toml("other", &["mac"], "")), ("other/src/lib.rs", "pub use mac::event;\n")];
         let p = Project::new(&format!("bodies, {name}"), "a", &format!("{HERE}{base}"), "pub fn show() -> String { base::S::V.to_string() }", &files);
         let (first, wrong) = p.both();
         assert!(wrong.is_none(), "{name}: {wrong:?}");
@@ -87,5 +89,40 @@ fn a_derive_with_the_name_of_a_known_one() {
         ("a derive that names something private", "const P: u32 = 7;\n#[derive(mac::Component)] pub struct A;\n", "7", "8"),
         ("an attribute that writes its line", "// here\n#[mac::instrument] pub fn a() {}\n", MOVE.0, MOVE.1),
         ("a derive in a body", "// here\npub fn a() { #[derive(mac::Builder)] struct A; }\n", MOVE.0, MOVE.1),
+    ]);
+}
+
+/// The same names, brought by a star: right from the macros, by way of a crate that hands them on, and with `#[macro_use]`.
+#[test]
+fn a_macro_behind_a_star() {
+    run(&[
+        ("a star", "use mac::*;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("a star in a list", "use mac::{value, *};\npub fn a() { event!(7); }\n", "7", "8"),
+        ("a star on a crate that has one", "use hands::*;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("a star on a crate that names it", "use names::*;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("a star in a module", "mod all { pub use hands::inner::*; }\nuse all::*;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("all of a crate", "#[macro_use] extern crate mac;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("a derive", "use mac::*;\n// here\n#[derive(Builder)] pub struct A;\n", MOVE.0, MOVE.1),
+        ("an attribute", "use mac::*;\n// here\n#[instrument] pub fn a() {}\n", MOVE.0, MOVE.1),
+    ]);
+}
+
+/// A crate of the project that has the name of a well-known one.
+#[test]
+fn a_crate_with_the_name_of_a_known_one() {
+    run(&[
+        ("by its path in tracing", "pub fn a() { tracing::event!(7); }\n", "7", "8"),
+        ("by a use of tracing", "use tracing::event;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("by a star on tracing", "use tracing::*;\npub fn a() { event!(7); }\n", "7", "8"),
+        ("under another name", "use log::event;\npub fn a() { event!(7); }\n", "7", "8"),
+    ]);
+}
+
+/// A macro of another crate beside one of this crate with the same name, which makes only a number.
+#[test]
+fn a_macro_with_the_name_of_an_own_one() {
+    run(&[
+        ("by its path beside an own one", "macro_rules! value { ($t:tt) => { $t } }\npub fn a() -> u32 { mac::value!(7); value!(1) }\n", "7", "8"),
+        ("its place beside an own one", "macro_rules! value { ($t:expr) => { 1 } }\n// here\npub fn a() -> u32 { mac::value!(crate::here()); value!(2) }\n", MOVE.0, MOVE.1),
     ]);
 }

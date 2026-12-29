@@ -7,13 +7,14 @@
 
 use crate::lines::BARRED;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use crate::world::World;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
 /// Bump when the rules change: old state is then ignored.
-pub const RULES: u32 = 22;
+pub const RULES: u32 = 23;
 
 /// What one source file shows. Items that are private stand apart: they count only when visible code names them, and
 /// that is decided for the whole crate in [`Shown::of`].
@@ -359,15 +360,29 @@ pub fn body_calls_moved(old: &BTreeMap<String, Facts>, new: &BTreeMap<String, Fa
 }
 
 /// Names of `macro_rules!` macros defined in the file. And with a `?` before it each name of a well-known macro, derive or attribute that
-/// means one of another crate somewhere in the file: `mac::event!`, `use mac::event`. What comes through a star is not seen.
-pub fn macro_names(source: &str) -> BTreeSet<String> {
+/// means one of another crate somewhere in the file: `mac::event!`, `use mac::event`, `use mac::*`. When one of this crate has the name of one of
+/// another (`mac::m!` beside `macro_rules! m`), it stands there twice.
+pub fn macro_names(source: &str, world: &World) -> BTreeSet<String> { settled(all_names(source, world)) }
+
+/// Leaves out what belongs to another crate and has a name that means nothing here.
+pub fn settled(mut names: BTreeSet<String>) -> BTreeSet<String> {
+    let own: BTreeSet<String> = names.iter().filter(|n| !n.starts_with('?')).cloned().collect();
+    names.retain(|n| n.strip_prefix('?').is_none_or(|n| is_well_known(n) || own.contains(n)));
+    names
+}
+fn is_well_known(name: &str) -> bool { is_known(name) || KNOWN_DERIVES.contains(&name) || KNOWN_ATTRIBUTES.contains(&name) }
+pub fn is_harmless_crate(name: &str) -> bool { HARMLESS_CRATES.contains(&name) }
+
+/// [`macro_names`] before all files of the crate are known.
+pub fn all_names(source: &str, world: &World) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for (at, _) in source.match_indices("macro_rules!") {
         let name: String = source[at + "macro_rules!".len()..].trim_start().chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
         names.insert(name);
     }
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let mut strange = |root: &str, name: &str| { let (root, name) = (root.trim_start_matches("r#"), name.trim_start_matches("r#")); if (is_known(name) || KNOWN_DERIVES.contains(&name) || KNOWN_ATTRIBUTES.contains(&name)) && !HARMLESS_CRATES.contains(&root) { names.insert(format!("?{name}")); } };
+    let mut stars: Vec<Vec<&str>> = Vec::new();
+    let mut strange = |root: &str, name: &str| { let (root, name) = (root.trim_start_matches("r#"), name.trim_start_matches("r#")); if !name.is_empty() && !world.is_harmless(root) { names.insert(format!("?{name}")); } };
     for (at, _) in source.match_indices('!') {
         let path = source[..at].trim_end();
         let start = path.rfind(|c: char| !is_word(c) && c != ':' && c != '#' && c != '$').map_or(0, |i| i + path[i..].chars().next().map_or(1, char::len_utf8));
@@ -378,9 +393,34 @@ pub fn macro_names(source: &str) -> BTreeSet<String> {
     }
     for (at, _) in source.match_indices("use") {
         if source[..at].ends_with(is_word) || source[at + 3..].starts_with(is_word) { continue; }
-        imported(&source[at + 3..], &mut strange);
+        imported(&source[at + 3..], &mut strange, &mut |words| stars.push(words.to_vec()));
     }
+    // `#[macro_use] extern crate mac;` brings all of them, too.
+    if source.contains("macro_use") { for (at, _) in source.match_indices("extern crate ") { stars.push(source[at + 13..].split(|c: char| !is_word(c)).take(1).collect()); } }
+    for words in stars { names.extend(world.behind_a_star(&words).into_iter().map(|n| format!("?{n}"))); }
     names
+}
+
+/// The macros that a file of another crate gives to everybody, and what it may hand on from others: see `world.rs`.
+pub fn given(source: &str, macros: &mut BTreeSet<String>, taken: &mut BTreeSet<(String, String)>, stars: &mut BTreeSet<String>) {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let first = |t: &str| t.trim_start().chars().take_while(|c| is_word(*c)).collect::<String>();
+    for (at, _) in source.match_indices("macro_rules!") {
+        // Attributes and comments stand between it and what is before.
+        let before = &source[..at];
+        let from = before.rfind([';', '}']).map_or(0, |i| i + 1);
+        if before[from..].contains("macro_export") { macros.insert(first(&source[at + 12..])); }
+    }
+    for (at, _) in source.match_indices("proc_macro") {
+        let rest = &source[at + 10..];
+        if let Some(r) = rest.strip_prefix("_derive") { macros.insert(first(r.trim_start().trim_start_matches('('))); }
+        else if (rest.starts_with(']') || rest.starts_with("_attribute]")) && let Some(i) = rest.find("fn ") { macros.insert(first(&rest[i + 3..])); }
+    }
+    for (at, _) in source.match_indices("use") {
+        if source[..at].ends_with(is_word) || source[at + 3..].starts_with(is_word) { continue; }
+        imported(&source[at + 3..], &mut |root, name| { if !root.is_empty() { taken.insert((root.trim_start_matches("r#").to_owned(), name.trim_start_matches("r#").to_owned())); } }, &mut |words| stars.extend(words.iter().map(|w| (*w).to_owned())));
+    }
+    macros.remove("");
 }
 
 /// Crates whose macros, derives and attributes with a well-known name are the well-known ones.
@@ -422,7 +462,9 @@ pub fn public_names(source: &str) -> BTreeSet<String> {
 }
 
 /// Reads `mac::{event, other as info};` and says for each name the first word of its path. A name given by `as` belongs to nobody.
-fn imported(text: &str, found: &mut impl FnMut(&str, &str)) {
+/// And for each star all words before it.
+fn imported<'a>(text: &'a str, found: &mut impl FnMut(&str, &str), star: &mut impl FnMut(&[&'a str])) {
+    let mut words: Vec<&str> = Vec::new();
     // Roots of the groups that are open.
     let (mut groups, mut root, mut last): (Vec<String>, String, String) = (Vec::new(), String::new(), String::new());
     let (mut rest, mut renamed) = (text, false);
@@ -433,6 +475,7 @@ fn imported(text: &str, found: &mut impl FnMut(&str, &str)) {
         let len = rest.find(|c: char| !(c.is_alphanumeric() || "_#$".contains(c))).unwrap_or(rest.len());
         if len > 0 {
             let word = &rest[..len];
+            words.push(word.trim_start_matches("r#"));
             if word == "as" { renamed = true; } else { if root.is_empty() { root = word.to_owned(); } last = word.to_owned(); }
             rest = &rest[len..];
             continue;
@@ -447,6 +490,7 @@ fn imported(text: &str, found: &mut impl FnMut(&str, &str)) {
         }
         match sign { '{' => groups.push(root.clone()), ':' | '*' | ',' | '}' => {} _ => return }
         if sign == ':' || sign == '{' { last.clear(); }
+        if sign == '*' { star(&words); }
         rest = &rest[sign.len_utf8()..];
     }
 }
@@ -804,11 +848,14 @@ fn walk(stream: TokenStream, find: &Bodies<'_>, parts: &mut Vec<Feed>, into: usi
                     } else {
                         let own = find.local_macros.contains(&m);
                         let known = is_harmless(&m, find.local_macros);
+                        // `mac::m!` beside an own `m` is both.
+                        let others = !own || means_another(&m, find.local_macros);
                         if !way.definition && !known {
                             if !way.traced { f.calls_at = mix(f.calls_at, at); }
-                            if own { f.own_at = mix(f.own_at, at); inside.own = true; } else { f.calls_at = mix(f.calls_at, at); inside.given = true; }
+                            if own { f.own_at = mix(f.own_at, at); inside.own = true; }
+                            if others { f.calls_at = mix(f.calls_at, at); inside.given = true; }
                         }
-                        if !known && !own { f.unknown = true; f.hands_on |= way.definition; }
+                        if !known && others { f.unknown = true; f.hands_on |= way.definition; }
                     }
                 }
                 else if !hash && !way.traced && !way.definition && g.delimiter() == Delimiter::Bracket { inside.evaluated |= way.call || length_may_ask(g.stream()); }
@@ -1421,7 +1468,7 @@ fn unknown_calls(t: TokenStream, local: &BTreeSet<String>, out: &mut String) -> 
                 path.clear();
                 if let Some(n) = called.take() && let last = n.rsplit(':').next().unwrap_or_default() && (!KNOWN.contains(&last) || local.contains(last) || means_another(last, local)) {
                     out.push_str(&format!("{n}!{}\n", g.stream()));
-                    foreign |= !local.contains(last);
+                    foreign |= !local.contains(last) || means_another(last, local);
                 } else { foreign |= unknown_calls(g.stream(), local, out); }
             }
         }
@@ -1567,7 +1614,7 @@ impl<'ast> Visit<'ast> for Body<'_> {
             return;
         }
         // The arguments of one of this crate can hold a call of another one.
-        self.called(m, !self.local_macros.contains(&name) || unknown_calls(m.tokens.clone(), self.local_macros, &mut String::new()));
+        self.called(m, !self.local_macros.contains(&name) || means_another(&name, self.local_macros) || unknown_calls(m.tokens.clone(), self.local_macros, &mut String::new()));
         // An unknown macro: the call itself stays part of the interface.
         for s in &m.path.segments { self.kept.push_str(&s.ident.to_string()); self.kept.push(':'); }
         self.kept.push('!');
@@ -1629,7 +1676,7 @@ pub fn elsewhere(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn show(s: &str) -> Shown { Shown::of(&BTreeMap::from([("a.rs".to_owned(), of(s, &macro_names(s), true))]), &|p| p == "crate::known::Kind" || p == "crate::b::helper" || p == "crate::x::two") }
+    fn show(s: &str) -> Shown { Shown::of(&BTreeMap::from([("a.rs".to_owned(), of(s, &macro_names(s, &World::default()), true))]), &|p| p == "crate::known::Kind" || p == "crate::b::helper" || p == "crate::x::two") }
     /// Nothing that any other crate may see.
     fn t(a: &str, b: &str) -> bool { let c = show(a).compare(&show(b), false); c.hard.is_none() && c.bodies.is_empty() }
 
@@ -1754,15 +1801,16 @@ mod tests {
             "macro_rules! m { ($($t:tt)*) => { $($t)* } }@ m!(#[derive(other::D)] pub struct S;);", "macro_rules! m { ($($t:tt)*) => { $($t)* } } m! {@ #[derive(other::D)] pub struct S; }",
             "macro_rules! m { ($t:expr) => { other::x!($t) } } pub fn g<T>() { m!(@1); }", "bitflags! {@ #[derive(other::D)] pub struct S: u8 { } }"] { assert!(hard(a), "{a}"); }
         for a in ["@#[derive(Clone, Serialize)] pub struct S;", "@#[inline] pub fn a() {}", "use tracing::instrument;@ #[instrument] pub fn a() {}", "@#[derive(serde::Serialize)] pub struct S;", "#[derive(other::D)] pub struct S;@ pub fn a() {}", "pub fn g<T>() {@ m!(); } macro_rules! m { () => { 1 } }", "@pub fn a() { other::m!(); }"] { assert!(!hard(a), "{a}"); }
-        let of = |s: &str| BTreeMap::from([("a.rs".to_owned(), of(s, &macro_names(s), true))]);
+        let of = |s: &str| BTreeMap::from([("a.rs".to_owned(), of(s, &macro_names(s, &World::default()), true))]);
         let moved = |a: &str| body_calls_moved(&of(&a.replace('@', "")), &of(&a.replace('@', "\n")));
         for a in ["@pub fn a() { other::m!(); }", "pub fn a() { other::m!(1,@ 2); }", "pub fn a() { println!(\"{}\",@ other::m!()); }", "macro_rules! m { () => { other::x!() } }@ pub fn a() { m!(); }", "macro_rules! m { ($t:expr) => { $t } }@ pub fn a() { m!(other::x!()); }",
             "macro_rules! m { () => { impl S { pub const V: u32 = line!(); } } }@ pub fn a() { m!(); }", "macro_rules! m { () => { n!() } }@ pub fn a() { println!(\"{}\", m!()); }", "macro_rules! m { () => { impl S {} } }@ pub fn a<T>() { m!(); }",
-            "macro_rules! m { ($($t:tt)*) => { $($t)* } }@ pub fn a() { m!(impl S {}); }", "@pub fn a() { mac::event!(1); }", "use mac::event;@ pub fn a() { event!(1); }", "use mac::event;@ const A: u32 = { event!(1); 1 };"] { assert!(moved(a), "{a}"); }
+            "macro_rules! m { ($($t:tt)*) => { $($t)* } }@ pub fn a() { m!(impl S {}); }", "@pub fn a() { mac::event!(1); }", "use mac::event;@ pub fn a() { event!(1); }", "use mac::event;@ const A: u32 = { event!(1); 1 };",
+            "macro_rules! m { ($t:ty) => { 1 } }@ pub fn a() -> u32 { other::m!(crate::S); m!(u8) }"] { assert!(moved(a), "{a}"); }
         for a in ["pub fn a() { other::m!(); }@ pub fn b() { println!(); }", "macro_rules! m { () => { 1 } }@ pub fn a() { m!(); vec![m!()]; }", "use tracing::event;@ pub fn a() { event!(1); log::info!(\"a\"); }"] { assert!(!moved(a), "{a}"); }
-        let names = |s: &str| macro_names(s).into_iter().collect::<Vec<_>>().join(" ");
+        let names = |s: &str| macro_names(s, &World::default()).into_iter().collect::<Vec<_>>().join(" ");
         for (s, n) in [("use mac::event;", "?event"), ("pub use ::mac::{a::{info}, b as warn, self};", "?info ?warn"), ("use { log::info, /* ; */ mac::{ // }\n event} };", "?event"), ("use tracing::{self, event, info as other};", ""), ("::mac::event !(1)", "?event"),
-            ("mac :: event!(1)", "?event"), ("use mac::{Builder, instrument, Other}; use serde::Serialize;", "?Builder ?instrument"), ("std::println!(); $crate::format!(); bevy::log::info!()", ""), ("a != b; x.use_event; reuse; '!'; \"use\"", ""), ("macro_rules! m {} m!() mac::m!()", "m")] { assert_eq!(names(s), n, "{s}"); }
+            ("mac :: event!(1)", "?event"), ("use mac::{Builder, instrument, Other}; use serde::Serialize;", "?Builder ?instrument"), ("std::println!(); $crate::format!(); bevy::log::info!()", ""), ("a != b; x.use_event; reuse; '!'; \"use\"", ""), ("macro_rules! m {} m!() mac::m!()", "?m m"), ("m!() mac::m!()", "")] { assert_eq!(names(s), n, "{s}"); }
     }
     #[test]
     fn a_value_that_calls_nothing_has_no_place() {
