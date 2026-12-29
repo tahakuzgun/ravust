@@ -141,6 +141,9 @@ pub fn content(file: &Path) -> Option<u64> {
 /// packages took a good part of every link.
 type Known = HashMap<String, (Identity, u64)>;
 type Identity = (u64, u128, u128);
+/// Does the file name a library by its place? See [`names_a_place`].
+static PLACES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (Identity, bool)>>> = std::sync::LazyLock::new(Default::default);
+const READ_PLACES: &str = "read-places";
 static KNOWN: std::sync::LazyLock<std::sync::Mutex<Known>> = std::sync::LazyLock::new(Default::default);
 /// Two seconds: the coarsest time that a drive keeps.
 pub const CLOCK: u128 = 2_000_000_000;
@@ -154,25 +157,63 @@ fn identity(file: &Path) -> Option<Identity> {
 }
 
 /// For one link: what the last one in this folder has read is known from the beginning, and what this one has read is written down when the value is dropped.
-pub struct Contents { file: PathBuf, before: Known }
+pub struct Contents { file: PathBuf, before: Known, places: HashMap<String, (Identity, bool)> }
 impl Contents {
     pub fn of(dir: &Path) -> Self {
         let file = dir.join(CONTENTS);
-        let line = |l: &str| { let mut w = l.split('\t'); let mut n = || w.next()?.parse::<u128>().ok(); let (size, time, changed, content) = (n()?, n()?, n()?, n()?); Some((w.next()?.to_owned(), ((u64::try_from(size).ok()?, time, changed), u64::try_from(content).ok()?))) };
-        // The first line says how the contents were reckoned.
-        let before: Known = fs::read_to_string(&file).ok().and_then(|t| t.strip_prefix(FIRST).map(|t| t.lines().filter_map(line).collect())).unwrap_or_default();
+        let before = read_known(&file);
         if let Ok(mut k) = KNOWN.lock() { k.clone_from(&before); }
-        Self { file, before }
+        let places: HashMap<_, _> = read_known(&dir.join(READ_PLACES)).into_iter().map(|(f, (i, names))| (f, (i, names != 0))).collect();
+        if let Ok(mut k) = PLACES.lock() { k.clone_from(&places); }
+        Self { file, before, places }
     }
 }
 const FIRST: &str = "1\n";
+fn read_known(file: &Path) -> Known {
+    let line = |l: &str| { let mut w = l.split('\t'); let mut n = || w.next()?.parse::<u128>().ok(); let (size, time, changed, content) = (n()?, n()?, n()?, n()?); Some((w.next()?.to_owned(), ((u64::try_from(size).ok()?, time, changed), u64::try_from(content).ok()?))) };
+    // The first line says how the contents were reckoned.
+    fs::read_to_string(file).ok().and_then(|t| t.strip_prefix(FIRST).map(|t| t.lines().filter_map(line).collect())).unwrap_or_default()
+}
+fn write_known<'a>(file: &Path, all: impl Iterator<Item = (&'a String, &'a Identity, u64)>) {
+    let text: String = all.filter(|(f, _, _)| !f.contains(['\t', '\n', '\r']) && Path::new(f).is_file()).map(|(f, (size, time, changed), content)| format!("{size}\t{time}\t{changed}\t{content}\t{f}\n")).collect();
+    let _ = state::write_atomic(file, (FIRST.to_owned() + &text).as_bytes());
+}
 impl Drop for Contents {
     fn drop(&mut self) {
-        let Ok(k) = KNOWN.lock() else { return };
-        if *k == self.before { return; }
-        let text: String = k.iter().filter(|(f, _)| !f.contains(['\t', '\n', '\r']) && Path::new(f).is_file()).map(|(f, ((size, time, changed), content))| format!("{size}\t{time}\t{changed}\t{content}\t{f}\n")).collect();
-        let _ = state::write_atomic(&self.file, (FIRST.to_owned() + &text).as_bytes());
+        if let Ok(k) = KNOWN.lock() && *k != self.before { write_known(&self.file, k.iter().map(|(f, (i, c))| (f, i, *c))); }
+        if let Ok(k) = PLACES.lock() && *k != self.places { write_known(&self.file.with_file_name(READ_PLACES), k.iter().map(|(f, (i, names))| (f, i, u64::from(*names)))); }
     }
+}
+
+/// Does an object, or one in a library, name another library by its place? No argument of the linker has that name, so nobody sees a change of it.
+/// Only the heads of the objects are read, and only once for each file. `true` also when that cannot be read.
+pub fn names_a_place(file: &Path) -> bool {
+    let begun = state::now();
+    let id = identity(file);
+    let key = file.to_string_lossy();
+    if let Some(i) = &id && let Ok(k) = PLACES.lock() && let Some((was, names)) = k.get(&*key) && was == i { return *names; }
+    let names = read_places(file).unwrap_or(true);
+    if let Some(i) = id && i.2.saturating_add(CLOCK) < begun && identity(file).as_ref() == Some(&i) && let Ok(mut k) = PLACES.lock() { k.insert(key.into_owned(), (i, names)); }
+    names
+}
+
+fn read_places(file: &Path) -> Option<bool> {
+    let mut f = fs::File::open(file).ok()?;
+    let all: Vec<(u64, usize)> = if file.extension().is_some_and(|e| e == "rlib") { let l = Library::read(file)?; l.members.iter().chain(&l.others).map(|m| (m.at, m.size)).collect() } else { vec![(0, usize::try_from(f.metadata().ok()?.len()).ok()?)] };
+    let mut read = |at: u64, size: usize| { f.seek(SeekFrom::Start(at)).ok()?; let mut d = vec![0; size]; f.read_exact(&mut d).ok()?; Some(d) };
+    for (at, size) in all {
+        let first = read(at, size.min(60))?;
+        let Some(head) = crate::coff::head(&first) else {
+            if crate::same::names_a_place(&read(at, size)?) { return Some(true); }
+            continue;
+        };
+        if head > size { return None; }
+        for (n, from) in crate::coff::places_of_words(&read(at, head)?) {
+            if from.checked_add(n)? > size { return None; }
+            if crate::same::names_a_place(&read(at + from as u64, n)?.to_ascii_lowercase()) { return Some(true); }
+        }
+    }
+    Some(false)
 }
 
 fn read_content(file: &Path) -> Option<u64> {
@@ -264,6 +305,35 @@ impl Library {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// An object with one section of words for the linker, in a library behind another one that has none.
+    #[test]
+    fn a_library_that_an_object_names_by_its_place() {
+        let dir = std::env::temp_dir().join(format!("{}-places-{}", crate::name::NAME, std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let object = |words: &str| {
+            let mut o = vec![0x64, 0x86, 1, 0]; o.extend([0; 16]);
+            o.extend(b".drectve"); o.extend([0; 8]); o.extend((words.len() as u32).to_le_bytes()); o.extend(60u32.to_le_bytes()); o.extend([0; 16]);
+            o.extend(words.as_bytes()); o
+        };
+        let library = |all: &[Vec<u8>]| {
+            let mut l = b"!<arch>\n".to_vec();
+            let index = [0u8; 4];
+            l.extend(format!("{:<48}{:<10}`\n", "/", index.len()).bytes()); l.extend(index);
+            for (i, o) in all.iter().enumerate() { l.extend(format!("{:<48}{:<10}`\n", format!("{i}.o/"), o.len()).bytes()); l.extend(o); if o.len() % 2 == 1 { l.push(b'\n'); } }
+            l
+        };
+        let is = |name: &str, data: &[u8]| { let f = dir.join(name); fs::write(&f, data).unwrap(); names_a_place(&f) };
+        let plain = object(" /DEFAULTLIB:extra /EXPORT:a ");
+        let mut seen = vec![is("plain.rlib", &library(&[plain.clone(), plain.clone()])), is("plain.o", &plain)];
+        for (i, w) in [" /DEFAULTLIB:C:/x/extra.lib ", " /DefaultLib:\"libs\\extra.lib\" "].iter().enumerate() {
+            seen.extend([is(&format!("{i}.rlib"), &library(&[plain.clone(), object(w)])), is(&format!("{i}.o"), &object(w))]);
+        }
+        // Nobody can say what is in there.
+        seen.push(is("cut.rlib", b"!<thin>\n"));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(seen, [false, false, true, true, true, true, true]);
+    }
 
     /// A library with one object of another compiler, whose content is all that tells it from the next one, and an index without a name.
     fn library(text: &str) -> Vec<u8> { [b"!<arch>\n", format!("{:<48}{:<10}`\n", "/", 4).as_bytes(), &[0; 4], format!("{:<48}{:<10}`\n", "a.obj/", text.len()).as_bytes(), text.as_bytes()].concat() }

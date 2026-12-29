@@ -4,6 +4,7 @@ Changes that matter to people who use Ravust. A fault that could make a wrong pr
 
 ## Not released yet
 
+- A program could keep an old library that one of its crates names by its path, as `#pragma comment(lib, "C:/x/extra.lib")` does, when only that library changed. Such a program is always linked again now ([#6](https://github.com/tahakuzgun/ravust/issues/6)).
 - An edit could leave old code in the crates above when a macro has the name of a well-known one, such as `event!`, `Builder` or `instrument`, and does something else. It happened when the macro came through `use other::*` or `#[macro_use]`, or from a crate of your own that has the name of a well-known crate (#5).
 - The same could happen after a call such as `other::m!` in a crate that has its own `macro_rules! m` (#5).
 - A build for another target than Windows with Microsoft's tools could keep old code. After an edit inside a generic or `#[inline]` function, a crate above it could keep its copy of the old function. It happened with `--target` for Linux, Android, embedded devices or `x86_64-pc-windows-gnu`, and with a GNU toolchain. Ordinary Windows builds and WebAssembly weren't affected. The crates above an edit are compiled now for such targets. If you built for one with 0.1.0 or 0.1.1, run `cargo clean` once.
