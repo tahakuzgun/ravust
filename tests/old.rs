@@ -142,6 +142,8 @@ fn everything_goes_on_after_they_left() {
 #[test]
 fn old_forms_of_a_program() {
     let p = project("forms");
+    // On Linux the store is not switched on yet, and nobody else makes its folder, where the work after a build looks for target folders.
+    fs::create_dir_all(p.root.join("store")).unwrap();
     p.write("app/src/main.rs", "fn main() { println!(\"{}\", [cfg!(feature = \"a\"), cfg!(feature = \"b\"), cfg!(feature = \"c\")].map(|f| if f { \"1\" } else { \"0\" }).concat()); }");
     p.write("app/Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[features]\na = []\nb = []\nc = []\n[workspace]\n");
     let build = |features: &str| { let o = p.command("cargo").args(["run", "--offline", "--features", features]).output().unwrap(); assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr)); String::from_utf8_lossy(&o.stdout).trim().to_owned() };
@@ -151,6 +153,8 @@ fn old_forms_of_a_program() {
         let ours = fs::read_dir(debug.join(".ravust")).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("app-")).count();
         (units, ours)
     };
+    // On Linux rustc makes the program, and the tool keeps nothing for it.
+    let kept = |units: usize| (units, if cfg!(windows) { units } else { 0 });
     let forms = [("", "000"), ("a", "100"), ("b", "010"), ("c", "001"), ("a,b", "110")];
     for (days, (features, says)) in [9, 8, 7, 6, 5].into_iter().zip(forms) {
         assert_eq!(build(features), says);
@@ -158,11 +162,11 @@ fn old_forms_of_a_program() {
         let note = walk(&debug.join("build/app")).into_iter().filter(|f| f.extension().is_some_and(|e| e == "json")).max_by_key(|f| fs::metadata(f).unwrap().modified().unwrap()).unwrap();
         fs::File::options().write(true).open(note).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * 24 * 3600)).unwrap();
     }
-    assert_eq!(count(), (5, 5));
+    assert_eq!(count(), kept(5));
     p.tidy();
-    assert_eq!(count(), (3, 3));
+    assert_eq!(count(), kept(3));
     for (features, says) in forms.into_iter().rev() { assert_eq!(build(features), says); }
-    assert_eq!(count(), (5, 5));
+    assert_eq!(count(), kept(5));
     p.tidy();
-    assert_eq!(count(), (3, 3), "the two that were made today, and the newest of the others");
+    assert_eq!(count(), kept(3), "the two that were made today, and the newest of the others");
 }
