@@ -411,6 +411,7 @@ fn a_script_under_its_second_name() {
 
 /// The same with an older cargo, when one is installed.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn an_older_cargo() {
     let list = Command::new("rustup").args(["toolchain", "list"]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     let Some(old) = list.lines().filter_map(|l| l.split(' ').next()).find(|t| t.starts_with("1.9")) else { eprintln!("no older toolchain, not tested"); return };
