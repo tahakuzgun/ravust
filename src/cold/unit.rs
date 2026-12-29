@@ -4,7 +4,7 @@ use crate::name::NAME;
 pub mod program;
 
 use super::later::{self, Later};
-use super::{log, store};
+use super::{everywhere, log, store};
 use crate::state::{hash_file, identify, stamp};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -41,6 +41,8 @@ struct Unit {
     lto: bool,
     /// `cargo check`: only metadata is made and nothing is linked, whatever kind of crate it is.
     check: bool,
+    /// What a macro was made from, in names that are the same on every computer. A linker writes other bytes on each.
+    made_from: Option<String>,
 }
 
 /// Stands for the kind of crate in what is noted about a check.
@@ -211,10 +213,30 @@ impl Unit {
         crate::beside::anywhere(&store::root()?.join("make"), &|t| home.leave(t)).map(Some)
     }
 
+    /// rustc shall write the words of `home` for the folders of this computer. A build script never leaves it, and it opens files.
+    fn use_words(&mut self, home: &Home) {
+        if !home.everywhere || self.is_script() || self.kind == "proc-macro" && std::env::current_dir().map_or(true, |d| everywhere::asks_for_its_file(&d)) { return; }
+        // The last one that fits counts, and the longest come first.
+        for (word, folder, _) in home.spelled.iter().rev() { self.args.push(format!("--remap-path-prefix={folder}={word}")); }
+    }
+
+    /// Does this result depend on something of this computer that no key can hold?
+    fn is_local(&self) -> bool { self.is_linked() || self.is_native() || self.has_unknown_macros() }
+
+    /// The word stands for whatever this processor can do.
+    fn is_native(&self) -> bool { self.key.iter().any(|k| k == "target-cpu=native" || k == "tune-cpu=native") }
+
     /// Everything that enters the crate apart from the files its source names. `read`: see [`Self::read`].
-    fn key(&self, rustc: &Path, home: &Home, read: Option<&str>) -> Option<String> {
+    fn key(&mut self, rustc: &Path, home: &Home, read: Option<&str>) -> Option<String> {
+        // What only this computer has.
+        let mut mine = Vec::new();
         let here = std::env::current_dir().ok()?.to_str()?.to_owned();
-        let mut parts = vec![store::FORMAT.to_owned(), store::compiler(rustc)?, home.leave(here), format!("{:?}", self.whose)];
+        let mut parts = vec![store::FORMAT.to_owned(), if home.everywhere { everywhere::compiler(&store::root()?, rustc)? } else { store::compiler(rustc)? }, home.leave(here), format!("{:?}", self.whose)];
+        if home.everywhere {
+            // The compiler's content tells the systems apart already. Said aloud, because Windows and Linux may never take each other's results.
+            parts.push(format!("{} {} {}", everywhere::FORMAT, std::env::consts::OS, std::env::consts::ARCH));
+            if self.is_local() { mine.push(everywhere::computer(&store::root()?)?); }
+        }
         parts.extend(self.key.iter().map(|k| home.leave(k.clone())));
         if let Some(read) = read {
             // If a macro puts the folder into the code, `bound` sees that.
@@ -233,16 +255,32 @@ impl Unit {
             let inside = if only && !meta.is_file() && path.extension().is_some_and(|e| e == "rlib") { crate::objects::metadata_in(path) } else { None };
             parts.push(format!("{name} {}", match inside { Some(m) => blake3::hash(&m).to_hex().to_string(), None => id(if only && meta.is_file() { &meta } else { path })? }));
         }
-        // The word stands for whatever this processor can do, and the store may have come from another one.
-        if self.key.iter().any(|k| k == "target-cpu=native" || k == "tune-cpu=native") { parts.push(std::env::var("PROCESSOR_IDENTIFIER").ok()?); }
+        // The store may have come from another one.
+        if self.is_native() { parts.push(std::env::var("PROCESSOR_IDENTIFIER").ok()?); }
         if self.is_linked() || self.program && self.lto {
             // The linker takes the machine code of every library below, not only of the direct ones.
             for d in &self.dep_dirs { parts.push(if d.file_name().is_some_and(|n| n == "deps") && let Some(l) = self.below() { by_content(&l)? } else { libraries_by_content(d)? }); }
-            parts.push(store::tools());
+            if home.everywhere { mine.push(store::tools()); } else { parts.push(store::tools()); }
         }
         if self.program { parts.push("program".into()); if !self.lto { parts.push(store::tools()); } }
         for (k, v) in variables() { parts.push(format!("{k}={}", home.leave(v))); }
-        Some(store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>()))
+        let hash = |parts: &[String]| store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>());
+        // One that may read files, or is made for this processor, is known by its bytes only.
+        self.made_from = (home.everywhere && self.kind == "proc-macro" && !self.is_native() && !self.has_unknown_macros()).then(|| hash(&parts));
+        parts.extend(mine);
+        Some(hash(&parts))
+    }
+
+    /// Notes for the crates above what a macro was made from. They ask for that instead of its bytes ([`id`]), so they have the same key on every
+    /// computer. Not for one that holds something of this computer (`bound`).
+    fn note_made_from(&self, made: &store::Made) {
+        let Some(from) = self.made_from.as_ref().filter(|_| !made.bound) else { return };
+        let mut parts = vec!["made from".to_owned(), from.clone()];
+        parts.extend(made.inputs.iter().map(|(p, i)| format!("{p} {}", i.hash)));
+        parts.extend(made.env.iter().map(|(k, v)| format!("{k}={v:?}")));
+        let file = self.out.join(format!("{}{}{}{}", std::env::consts::DLL_PREFIX, self.name, self.extra, std::env::consts::DLL_SUFFIX));
+        let Some(stamp) = stamp(&file) else { return };
+        let _ = crate::state::write_atomic(&was(&file), format!("{:?}\n{}", Some(stamp), store::hash(&parts.iter().map(String::as_str).collect::<Vec<_>>())).as_bytes());
     }
 }
 
@@ -333,6 +371,8 @@ struct Names { out: (String, String), script: Option<(String, String)>, home: Ho
 /// The folders of a project, for its own crates: another checkout has the same files elsewhere.
 #[derive(Clone, Default)]
 struct Home {
+    /// The folders of this computer, for a package whose result shall be the same on every one (`everywhere.rs`).
+    everywhere: bool,
     folders: Vec<(&'static str, String)>,
     /// The folders in every spelling: as cargo writes them, and as the system does. rustc hands the linker some paths in the second one, and
     /// people write the target folder with `/`, with `..` or by way of a link.
@@ -340,8 +380,11 @@ struct Home {
 }
 
 impl Home {
-    fn of(u: &Unit) -> Option<Self> {
-        if u.whose == Whose::Package { return Some(Self::default()); }
+    fn of(u: &Unit, root: &Path) -> Option<Self> {
+        if u.whose == Whose::Package {
+            let folders = if everywhere::is_wanted() { everywhere::folders(root) } else { None };
+            return Some(folders.map_or_else(Self::default, |f| Self { everywhere: true, ..Self::new(f) }));
+        }
         let here = std::env::current_dir().ok()?.to_str()?.to_owned();
         // The output folder can lie inside the project, so it comes first.
         let profile = u.out.ancestors().nth(4).filter(|p| p.join("build").is_dir()).unwrap_or(&u.out).to_str()?.to_owned();
@@ -353,7 +396,7 @@ impl Home {
             spelled.push((*word, f.clone(), i));
             if let Some(s) = fs::canonicalize(f).ok().as_deref().and_then(Path::to_str).map(|s| s.strip_prefix(r"\\?\UNC\").map_or_else(|| s.strip_prefix(r"\\?\").unwrap_or(s).to_owned(), |s| format!(r"\\{s}"))) && s.replace('\\', "/").to_lowercase() != f.replace('\\', "/").to_lowercase() { spelled.push((*word, s, i)); }
         }
-        Self { folders, spelled }
+        Self { everywhere: false, folders, spelled }
     }
     /// The text as it is in every checkout. The kind of slash and upper and lower case do not matter, so nothing keeps the name of this one.
     fn leave(&self, text: String) -> String {
@@ -409,6 +452,8 @@ impl Names {
     fn kept(&self, text: String) -> String { self.home.leave(forms(&self.out.1).iter().zip(forms(&self.out.0)).fold(text, |t, (r, k)| t.replace(r, &k))) }
     /// The same text as if rustc had worked in cargo's folders.
     fn told(&self, text: String, json: bool) -> String {
+        // The store has a word here too, and rustc's folder lies in it.
+        let text = if self.home.everywhere { self.home.enter(text, json) } else { text };
         self.home.enter(std::iter::once(&self.out).chain(&self.script).fold(text, |t, (kept, real)| forms(kept).iter().zip(forms(real)).fold(t, |t, (k, r)| t.replace(k, &r))), json)
     }
 }
@@ -448,11 +493,12 @@ impl Known {
             Whose::Own
         };
         // Cargo compiles a package that lies in a folder of its own like a crate of the project: with `-C incremental`.
-        let u = Unit::parse(raw, whose, program).or_else(|| if whose == Whose::Package { Unit::parse(raw, Whose::Own, program) } else { None })?;
+        let mut u = Unit::parse(raw, whose, program).or_else(|| if whose == Whose::Package { Unit::parse(raw, Whose::Own, program) } else { None })?;
         if u.check && !is_rustc { return None; }
         let root = store::root()?;
         u.note_below();
-        let home = Home::of(&u)?;
+        let home = Home::of(&u, &root)?;
+        u.use_words(&home);
         let noted = std::env::var(later::KEY).ok().filter(|k| std::env::var_os(later::KEEP).is_some() && store::is_id(k));
         let read = if noted.is_some() { None } else { u.read(&home)? };
         let key = if let Some(k) = noted { k } else { let _t = crate::state::timed("key", &u.name); u.key(Path::new(rustc), &home, read.as_deref())? };
@@ -625,7 +671,7 @@ pub fn taken_or_made(rustc: &OsString, raw: &[OsString], set_up: &dyn Fn(&mut Co
     let begun = std::time::Instant::now();
     let _t = crate::state::timed("store", &u.name);
     let take = |made: store::Made| match u.restore(&store::entry(root, &made.entry), &made.entry, &made.home, names, true) {
-        Ok(said) => { log(&format!("{} {}: taken in {} ms", u.name, u.kind, begun.elapsed().as_millis())); Ok((0, said, None)) }
+        Ok(said) => { u.note_made_from(&made); log(&format!("{} {}: taken in {} ms", u.name, u.kind, begun.elapsed().as_millis())); Ok((0, said, None)) }
         // The next build finds the crate not finished and makes it.
         Err(e) if ANNOUNCED.load(std::sync::atomic::Ordering::Relaxed) => { eprintln!("{NAME}: {} could not be put into its folder: {e}. Please build again.", u.name); Ok((101, String::new(), None)) }
         Err(e) => Err(format!("the kept files cannot be used: {e}")),
@@ -701,7 +747,8 @@ impl Unit {
 
     fn restore(&self, dir: &Path, entry: &str, home: &str, names: &Names, aloud: bool) -> std::io::Result<String> {
         fs::create_dir_all(&self.out)?;
-        let folders = Home::changes(home, &names.home);
+        // A package holds no folder that would need another name.
+        let folders = if names.home.everywhere { Vec::new() } else { Home::changes(home, &names.home) };
         let mut said = names.told(fs::read_to_string(dir.join("stderr"))?, true);
         let file = |e: &str| dir.join(format!("lib{}{}.{e}", self.name, self.extra));
         // The names in a large library take seconds, and the crates above need only the metadata. It goes out as soon as nothing can turn out to be damaged any more:
@@ -864,13 +911,14 @@ impl Unit {
         let (files, env) = crate::call::dep_info(list).ok_or("no file list")?;
         let files: Vec<String> = files.into_iter().map(|f| if self.whose == Whose::Own { names.kept(f) } else { f }).collect();
         let mut made = store::Made { home: names.home.id(), ..store::Made::default() };
+        let as_kept = |t: String| if self.whose == Whose::Own { names.kept(t) } else { names.home.leave(t) };
         for f in files.iter().filter(|f| !f.starts_with(&names.out.0)) {
             let id = identify(Path::new(&names.home.enter(f.clone(), false)), None).ok_or_else(|| format!("{f} cannot be read"))?;
             if crate::state::saved_since(Path::new(&names.home.enter(f.clone(), false)), &id, start) && !names.script.as_ref().is_some_and(|(k, _)| f.starts_with(k)) { return Err(format!("{f} was saved while the compiler ran")); }
-            made.inputs.insert(f.clone(), id);
+            made.inputs.insert(as_kept(f.clone()), id);
         }
         // What the source read; `None` when it was not set.
-        if self.whose == Whose::Own {
+        if self.whose == Whose::Own || names.home.everywhere {
             let named = |v: &str| { let mut n = v.contains(OWN) || v.contains(PROFILE); names.home.named(v.as_bytes(), |_, _| n = true); n };
             for (k, _) in env.iter().filter(|(_, v)| v.as_deref().is_some_and(named)) {
                 let sources: Vec<String> = made.inputs.keys().filter(|f| f.ends_with(".rs")).filter_map(|f| fs::read_to_string(names.home.enter(f.clone(), false)).ok()).collect();
@@ -881,7 +929,7 @@ impl Unit {
         // project's folder. One with its whole path inside of it would be shown in this folder everywhere.
         made.bound |= self.check && self.whose == Whose::Own && made.inputs.keys().any(|f| f.contains(OWN) || f.contains(PROFILE));
         // As every checkout has it. Where rustc has worked in cargo's folder the list still has this one's names, and no other would find the result.
-        made.env = env.into_iter().map(|(k, v)| (k, v.map(|v| store::hash(&[&if self.whose == Whose::Own { names.kept(v) } else { v }])))).collect::<BTreeMap<_, _>>();
+        made.env = env.into_iter().map(|(k, v)| (k, v.map(|v| store::hash(&[&as_kept(v)])))).collect::<BTreeMap<_, _>>();
         Ok(made)
     }
 
@@ -895,9 +943,16 @@ impl Unit {
             if !made.bound { made.named.clone_from(&named); }
             made.bound |= !named.is_empty();
         }
+        let mut said = std::borrow::Cow::Borrowed(said);
+        if names.home.everywhere {
+            if let Some(what) = self.names_this_computer(make, &names.home).map_err(text)? { log(&format!("{} {}: for this computer only, {what}", self.name, self.kind)); made.bound = true; }
+            said = names.home.leave(said.into_owned()).into();
+            let list = make.join(format!("{}{}.d", self.name, self.extra));
+            fs::read_to_string(&list).and_then(|t| fs::write(&list, crate::call::change_dep_info(&t, |t| names.home.leave(t)))).map_err(text)?;
+        }
         let shared: Vec<String> = fs::read_dir(make).map_err(text)?.filter_map(Result::ok).filter(|e| self.is_shared(&e.path()) && std::env::var_os(var!("COLD_COPY")).is_none()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         store::note_shared(make, &shared).map_err(text)?;
-        fs::write(make.join("stderr"), said).and_then(|()| store::seal(make)).map_err(text)?;
+        fs::write(make.join("stderr"), said.as_bytes()).and_then(|()| store::seal(make)).map_err(text)?;
         // Two results of one call with the same inputs are the same; the name says so.
         let mut parts = vec![key.to_owned()];
         parts.extend(made.inputs.iter().map(|(p, i)| format!("{p} {}", i.hash)));
@@ -907,8 +962,25 @@ impl Unit {
         let to = store::entry(root, &made.entry);
         if !to.is_dir() { fs::create_dir_all(to.parent().unwrap_or(root)).and_then(|()| fs::rename(make, &to)).map_err(text)?; }
         let entry = made.entry.clone();
+        self.note_made_from(&made);
         store::keep(root, key, made).map_err(text)?;
         Ok(entry)
+    }
+
+    /// Does a file of the result still name a folder of this computer? rustc was told other names, so then the source has asked for one.
+    fn names_this_computer(&self, make: &Path, home: &Home) -> std::io::Result<Option<String>> {
+        for e in fs::read_dir(make)?.filter_map(Result::ok) {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // The debug information of what is linked is all about places, and Microsoft's linker leaves two files beside it that nobody reads for a macro.
+            if name.ends_with(".d") || self.is_linked() && [".pdb", ".lib", ".exp"].iter().any(|e| name.ends_with(e)) || store::is_ours(&e.file_name()) { continue; }
+            let data = fs::read(e.path())?;
+            let itself = |end: usize| self.is_linked() && make.file_name().and_then(|n| n.to_str()).is_some_and(|key| data.get(end..end + key.len() + 6).is_some_and(|t| t.eq_ignore_ascii_case(format!("\\make\\{key}").as_bytes())));
+            let mut folder = None;
+            home.named(&data, |f, end| if !itself(end) { folder.get_or_insert_with(|| f.to_owned()); });
+            let folder = folder.or_else(|| home.spelled.iter().find(|(_, f, _)| everywhere::is_wide_in(&data, f)).map(|(_, f, _)| f.clone()));
+            if let Some(f) = folder { return Ok(Some(format!("{name} names {f}"))); }
+        }
+        Ok(None)
     }
 
     /// Does the result name the project's folder in a place where another checkout would need another name? The names of source files
@@ -972,6 +1044,8 @@ impl Unit {
             let name = e.file_name();
             // Microsoft's linker writes the time into what it links.
             if store::is_ours(&name) || self.is_linked() && !name.to_string_lossy().ends_with(".d") { continue; }
+            // Kept lists have words in the place of this computer's folders.
+            if name.to_string_lossy().ends_with(".d") && everywhere::is_wanted() && self.whose == Whose::Package { continue; }
             let (Some(old), Some(new)) = (store::read(&e.path()).ok(), fs::read(make.join(&name)).ok()) else { bad.push(name.to_string_lossy().into_owned()); continue; };
             if elsewhere && !name.to_string_lossy().ends_with(".rlib") { continue; }
             if elsewhere && crate::objects::sketch(&old) == crate::objects::sketch(&new) { continue; }
