@@ -155,6 +155,7 @@ pub fn work(root: &Path, beside: bool) {
         let calm = || !is_busy(root) || wait(root, until);
         // There are such entries only after a first build, and then no link waits for anything.
         super::later::settle(root, &pause, &|| is_stopped(root));
+        super::shared::hand_over(root, &|| calm() && !is_stopped(root));
         // Programs whose link is long get their packages in one piece for the next edit.
         if !is_stopped(root) { crate::once::make_waiting(root, &crate::once::Quiet { pause: &pause, is_busy: &|| is_busy(root) || is_stopped(root), is_stopped: &|| is_stopped(root), low: &|c| { low(c); } }); }
         for profile in super::users::folders(root) { pause(); if !is_stopped(root) { super::old::leave(root, &profile, &|| is_stopped(root)); super::old::forms(&profile, &|| is_stopped(root)); } }

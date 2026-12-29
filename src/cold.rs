@@ -13,6 +13,7 @@ pub(crate) mod pack;
 mod behind;
 mod script;
 mod everywhere;
+mod shared;
 pub mod squeeze;
 pub(crate) mod store;
 mod unit;
