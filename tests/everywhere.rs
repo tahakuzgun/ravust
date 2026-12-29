@@ -111,7 +111,8 @@ fn the_same_names_and_bytes() {
     for c in &all { assert_eq!(c.build("first").0, "1 42 text\n"); }
     for p in ["below", "above", "uses", "takes"] {
         let [a, b] = [0, 1].map(|i| all[i].kept(p));
-        assert_eq!(a, b, "{p}");
+        let said = |c: &Computer| fs::read_to_string(c.root.join("log")).unwrap_or_default();
+        assert_eq!(a, b, "{p}\n{}\n{}", said(&all[0]), said(&all[1]));
         assert!(!is_bound(&a), "{p}");
         assert!(all[0].library(&a) == all[1].library(&b), "{p} has other bytes");
         for c in &all { let folder = c.root.to_str().unwrap().as_bytes(); assert!(!c.library(&a).iter().any(|d| d.windows(folder.len()).any(|w| w == folder)), "{p} names a folder"); }
