@@ -158,7 +158,7 @@ pub fn work(root: &Path, beside: bool) {
         super::shared::hand_over(root, &|| calm() && !is_stopped(root));
         // Programs whose link is long get their packages in one piece for the next edit.
         if !is_stopped(root) { crate::once::make_waiting(root, &crate::once::Quiet { pause: &pause, is_busy: &|| is_busy(root) || is_stopped(root), is_stopped: &|| is_stopped(root), low: &|c| { low(c); } }); }
-        for profile in super::users::folders(root) { pause(); if !is_stopped(root) { super::old::leave(root, &profile, &|| is_stopped(root)); } }
+        for profile in super::users::folders(root) { pause(); if !is_stopped(root) { super::old::leave(root, &profile, &|| is_stopped(root)); super::old::forms(&profile, &|| is_stopped(root)); } }
         tighten(root, WORTH, &calm);
         if !is_stopped(root) { compress(root, WORTH, &calm); }
         for profile in super::users::folders(root) { if !is_stopped(root) { compress_versions(&profile, &calm); } }

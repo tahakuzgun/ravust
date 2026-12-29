@@ -88,6 +88,11 @@ which rustc goes on after a change ([state-ahead.md](state-ahead.md)). Those tak
 eight crates at most. It ends when you build there, and leaves the notes out on battery or when memory or room on the drive is short. It also compresses the files of
 target folders where the drive can do that, only while nobody builds in any folder.
 
+Each feature, flag or changed package gives a program another form, and cargo keeps them all. The same process takes the old ones out of the target folder.
+Of each program, test and example the three that were compiled last stay, and every one that is less than a day old. What Ravust kept for a program goes with it, and
+so does what it kept for a unit that is no longer in the folder. It leaves a folder alone while cargo works there, and a program that is running. If you need an old
+form again, cargo compiles it. This needs cargo 1.100 or later. On Linux it does not start by itself yet, because the store it belongs to is off there.
+
 `status` also lists every target folder that uses the store, how much it uses, and how much of that no other one does. What no folder
 uses any more, because the project was deleted, goes after a month without use, also when there is room. When the drive has less than
 2 GB left (`RAVUST_COLD_FREE_GB`), nothing new is kept.
