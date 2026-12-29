@@ -19,6 +19,11 @@ const RUSTUP: &str = concat!("/", name!(), "-rustup");
 
 pub fn is_wanted() -> bool { std::env::var_os(var!("SHARED")).is_some_and(|d| Path::new(&d).is_absolute()) }
 
+/// Does this library name one of the words as a folder? The metadata of every package holds the place of its source.
+pub fn is_named_in(library: &[u8]) -> bool {
+    [STORE, PACKAGES, CARGO, RUSTUP].iter().any(|w| memchr::memmem::find_iter(library, w.as_bytes()).any(|at| matches!(library.get(at + w.len()), Some(b'/' | b'\\'))))
+}
+
 /// The folders of this computer and the words for them. One that lies in another comes first. `None`: they cannot all have a word.
 pub fn folders(root: &Path) -> Option<Vec<(&'static str, String)>> {
     let below_home = |variable: &str, name: &str| std::env::var_os(variable).map(PathBuf::from).or_else(|| std::env::home_dir().map(|h| h.join(name)));

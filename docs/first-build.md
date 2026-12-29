@@ -176,7 +176,9 @@ as a network share. Make the folder yourself: Ravust never does, or it would fil
 
 Both computers have to give a package the same name and the same bytes. So the folders of cargo, rustup and the store become fixed words in the key
 and, by `--remap-path-prefix`, in what rustc writes. A panic in a package then names `/ravust-cargo/registry/...` as its place, and a debugger has to be
-told where that is. Turning the setting on or off compiles all packages once more.
+told where that is. The setting counts for packages that a target folder doesn't have yet.
+One that is already there keeps the names it has, also when cargo compiles it again, because the crates above it know it by them. That holds with `RAVUST_OFF`, too. Empty the target folder
+to share all of its packages.
 
 These stay on the computer that made them: your own crates, a result that still names a folder of it, build scripts and their runs, crates that take in a
 file from their build script, procedural macros, and everything made for `target-cpu=native`. The crates above a macro are shared when the macro is on Ravust's list

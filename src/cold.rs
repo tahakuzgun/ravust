@@ -30,7 +30,7 @@ pub use store::{hash, root};
 pub use script::{is_script, run as run_script};
 pub use unit::below_of;
 pub use unit::program::{keep as keep_program, run as run_program, take as take_program};
-pub use unit::{again, call_of, keep_made, keep_noted, near, note, run, symbols_of, taken_or_made};
+pub use unit::{again, call_of, keep_made, keep_noted, near, note, run, symbols_of, taken_or_made, words};
 
 /// `RAVUST_COLD=0` leaves every first build to rustc.
 fn is_off() -> bool { !crate::system::STORE || std::env::var_os(var!("COLD")).is_some_and(|v| v == "0") || std::env::var_os(var!("OFF")).is_some() }

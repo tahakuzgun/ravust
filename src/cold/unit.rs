@@ -179,6 +179,9 @@ impl Unit {
         (!u.name.is_empty() && u.out.is_absolute() && !(linked_with && u.kind != "lib" && u.kind != "rlib")).then_some(u)
     }
 
+    /// Name of the files without `lib` and ending.
+    fn stem(&self) -> String { format!("{}{}", self.name, self.extra) }
+
     fn has_unknown_macros(&self) -> bool { crate::beside::reaches_macros(self.externs.iter().map(|e| e.1.as_path()), self.dep_dirs.iter().map(PathBuf::as_path)) }
 
     /// `target/debug` or `target/release`.
@@ -213,9 +216,22 @@ impl Unit {
         crate::beside::anywhere(&store::root()?.join("make"), &|t| home.leave(t)).map(Some)
     }
 
+    /// Lies beside a macro that was made with the words. Its metadata is compressed, so the file itself does not show them.
+    fn words_file(&self) -> PathBuf { self.out.join(format!("{}{WITH_WORDS}", self.stem())) }
+
+    /// Was the library that lies in cargo's folder now made with the words? `None`: there is none, and then cargo compiles all above it, too.
+    fn had_words(&self) -> Option<bool> {
+        if self.kind == "proc-macro" { return self.out.join(format!("{}{}{}", std::env::consts::DLL_PREFIX, self.stem(), std::env::consts::DLL_SUFFIX)).is_file().then(|| self.words_file().is_file()); }
+        Some(everywhere::is_named_in(&fs::read(self.out.join(format!("lib{}.rmeta", self.stem()))).ok()?))
+    }
+
     /// rustc shall write the words of `home` for the folders of this computer. A build script never leaves it, and it opens files.
     fn use_words(&mut self, home: &Home) {
-        if !home.everywhere || self.is_script() || self.kind == "proc-macro" && std::env::current_dir().map_or(true, |d| everywhere::asks_for_its_file(&d)) { return; }
+        let is_macro = self.kind == "proc-macro";
+        let without = !home.everywhere || self.is_script() || is_macro && std::env::current_dir().map_or(true, |d| everywhere::asks_for_its_file(&d));
+        // Before the compiler starts. When it fails, the old macro stays, and that was made in the same way.
+        if is_macro && self.whose == Whose::Package { let _ = if without { fs::remove_file(self.words_file()) } else { fs::create_dir_all(&self.out).and_then(|()| fs::write(self.words_file(), b"")) }; }
+        if without { return; }
         // The last one that fits counts, and the longest come first.
         for (word, folder, _) in home.spelled.iter().rev() { self.args.push(format!("--remap-path-prefix={folder}={word}")); }
     }
@@ -327,6 +343,9 @@ const NOTED: u64 = 1 << 18;
 /// Stands before the name of the kept file whose content counts.
 const AS_IN: &str = "as in ";
 
+/// Ending of [`Unit::words_file`].
+pub const WITH_WORDS: &str = ".words";
+
 fn was(library: &Path) -> PathBuf { let mut n = library.as_os_str().to_owned(); n.push(".was"); n.into() }
 
 /// Names and contents of the libraries in a folder outside the project.
@@ -382,7 +401,10 @@ struct Home {
 impl Home {
     fn of(u: &Unit, root: &Path) -> Option<Self> {
         if u.whose == Whose::Package {
-            let folders = if everywhere::is_wanted() { everywhere::folders(root) } else { None };
+            // Cargo may take a crate above for up to date and compile this one again, after a build that ended early. What is above knows this
+            // one by a hash that its names are part of, so they stay as they are in this folder, whatever the setting says by now.
+            let is_wanted = u.had_words().unwrap_or_else(|| !super::is_off() && everywhere::is_wanted());
+            let folders = if is_wanted { everywhere::folders(root) } else { None };
             return Some(folders.map_or_else(Self::default, |f| Self { everywhere: true, ..Self::new(f) }));
         }
         let here = std::env::current_dir().ok()?.to_str()?.to_owned();
@@ -463,6 +485,19 @@ impl Names {
 /// rustc works in a folder of the store whose name follows from the key. So the result is the same whoever makes it, and no
 /// project's folder stands in it.
 pub fn run(rustc: &OsString, raw: &[OsString]) -> Option<i32> { taken_or_made(rustc, raw, &|_| {}, None, false).map(|r| r.0) }
+
+/// What rustc has to be told as well when the store does nothing for this call: a package keeps the names it has in this folder.
+pub fn words(raw: &[OsString]) -> Vec<OsString> {
+    if !std::env::current_dir().is_ok_and(|d| store::is_package(&d)) { return Vec::new(); }
+    let more = || {
+        let mut u = Unit::parse(raw, Whose::Package, false)?;
+        let home = Home::of(&u, &store::root()?)?;
+        let own = u.args.len();
+        u.use_words(&home);
+        Some(u.args.split_off(own))
+    };
+    more().unwrap_or_default().into_iter().map(OsString::from).collect()
+}
 
 /// A call that the store knows, with everything that names it.
 struct Known {
@@ -720,7 +755,7 @@ pub fn taken_or_made(rustc: &OsString, raw: &[OsString], set_up: &dyn Fn(&mut Co
     if code == 0 {
         if let Some(store::Made { entry, home: from, .. }) = &known {
             let (kept, elsewhere) = (store::entry(root, entry), *from != home.id());
-            u.verify(&kept, make, elsewhere);
+            u.verify(&kept, make, elsewhere, home.everywhere);
             // Go on with the kept files: a macro that was linked again is another file for the crates above, and so is a library with the names of
             // this folder. Those would then be compiled as new ones and compared with nothing.
             if (u.is_linked() || elsewhere) && u.restore(&kept, entry, from, names, false).is_err() { return Some((101, String::new(), None)); }
@@ -1044,14 +1079,14 @@ impl Unit {
     /// `RAVUST_COLD_VERIFY=1`: compiles although a result is kept, and says where the two differ.
     ///
     /// `elsewhere`: it was made in another folder of the project. Then rustc's notes about files differ, and code and data are compared.
-    fn verify(&self, kept: &Path, make: &Path, elsewhere: bool) {
+    fn verify(&self, kept: &Path, make: &Path, elsewhere: bool, has_words: bool) {
         let mut bad = Vec::new();
         for e in fs::read_dir(kept).into_iter().flatten().filter_map(Result::ok) {
             let name = e.file_name();
             // Microsoft's linker writes the time into what it links.
             if store::is_ours(&name) || self.is_linked() && !name.to_string_lossy().ends_with(".d") { continue; }
             // Kept lists have words in the place of this computer's folders.
-            if name.to_string_lossy().ends_with(".d") && everywhere::is_wanted() && self.whose == Whose::Package { continue; }
+            if name.to_string_lossy().ends_with(".d") && has_words { continue; }
             let (Some(old), Some(new)) = (store::read(&e.path()).ok(), fs::read(make.join(&name)).ok()) else { bad.push(name.to_string_lossy().into_owned()); continue; };
             if elsewhere && !name.to_string_lossy().ends_with(".rlib") { continue; }
             if elsewhere && crate::objects::sketch(&old) == crate::objects::sketch(&new) { continue; }
