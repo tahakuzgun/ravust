@@ -41,10 +41,12 @@ pub fn plain(rustc: &OsString, raw: &[OsString]) -> i32 { handed_on(rustc, raw, 
 
 /// `above`: the folder of the kept crates that this one may stand on.
 fn handed_on(rustc: &OsString, raw: &[OsString], above: Option<&Path>) -> i32 {
+    // Asked before the store takes the old library away.
+    let words = crate::cold::words(raw);
     let kept = crate::cold::run(rustc, raw).or_else(|| crate::cold::run_program(rustc, raw));
     let code = kept.unwrap_or_else(|| {
         let mut said = Vec::new();
-        let code = status(crate::next::call(rustc, raw, above.is_some().then_some(&mut said)));
+        let code = status(crate::next::call(rustc, &[raw, &words].concat(), above.is_some().then_some(&mut said)));
         if code != 0 && let Some(root) = above { start_over(root, &String::from_utf8_lossy(&said)); }
         code
     });

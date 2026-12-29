@@ -251,3 +251,53 @@ fn made_for_this_processor() {
     let [a, b] = [0, 1].map(|i| all[i].kept("fast").into_values().flatten().map(|k| k.0).collect::<BTreeSet<_>>());
     assert!(a.is_disjoint(&b), "{a:?}");
 }
+
+/// Cargo empties what it has noted about a crate before it compiles it. When such a build ends early, the next one compiles that crate and
+/// takes the ones above for up to date. They know it by a hash that holds the names in it, so those have to be the ones from before.
+fn compiled_again_below(test: &str, before: &[(&'static str, &str)], after: &[(&'static str, &str)], which: &[&str]) {
+    let packages = [
+        ("below", "", "pub fn first(l: &[u8]) -> u8 { l[0] }"),
+        ("educe", "[lib]\nproc-macro = true\n", "#[proc_macro]\npub fn number(_: proc_macro::TokenStream) -> proc_macro::TokenStream { \"40 + 2\".parse().unwrap() }"),
+        ("script", "", "include!(concat!(env!(\"OUT_DIR\"), \"/made.rs\"));"),
+        ("above", "[dependencies]\nbelow = \"1\"\neduce = \"1\"\nscript = \"1\"\n", "pub use educe::number;\npub fn one() -> u8 { below::first(&[1u8, 2]) + script::none(0u8) }"),
+    ];
+    const MAIN: &str = "fn main() { println!(\"{} {} {} {}\", above::one(), above::number!(), below::first(&[3]), script::none(4)); }";
+    let mut c = Computer::new(test, "one", &packages, MAIN);
+    c.write("packages/script/build.rs", "fn main() { std::fs::write(std::path::Path::new(&std::env::var(\"OUT_DIR\").unwrap()).join(\"made.rs\"), \"pub fn none<T>(t: T) -> T { t }\").unwrap(); println!(\"cargo::rerun-if-changed=build.rs\"); }");
+    let set = |l: &[(&'static str, &str)]| l.iter().map(|(k, v)| (*k, (*v).to_owned())).collect::<Vec<_>>();
+    c.env = set(before);
+    assert_eq!(c.build("first").0, "1 42 3 4\n");
+    c.env = set(after);
+    for (i, again) in which.iter().enumerate() {
+        let notes: Vec<PathBuf> = walk(&c.root.join("first/target")).into_iter().filter(|f| f.file_name().is_some_and(|n| n == format!("lib-{again}").as_str())).collect();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        fs::write(&notes[0], "").unwrap();
+        // A script that has to run again as well.
+        if *again == "script" {
+            let runs: Vec<PathBuf> = walk(&c.root.join("first/target")).into_iter().filter(|f| f.extension().is_none() && f.file_name().is_some_and(|n| n.to_string_lossy().starts_with("run-build-script-"))).collect();
+            assert_eq!(runs.len(), 1, "{runs:?}");
+            fs::write(&runs[0], "").unwrap();
+        }
+        c.write("first/src/main.rs", &format!("{MAIN}\n// {i}"));
+        assert_eq!(c.build("first").0, "1 42 3 4\n", "{again}");
+    }
+}
+
+const WITHOUT: (&str, &str) = ("RAVUST_SHARED", "");
+
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn switched_on_in_a_folder_that_was_there() { compiled_again_below("switched on", &[WITHOUT], &[], &["below", "educe", "script"]); }
+
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn switched_off_in_a_folder_that_was_there() { compiled_again_below("switched off", &[], &[WITHOUT], &["below", "educe", "script"]); }
+
+/// The store does nothing for a call when its drive is full, for example. Here it is told to.
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn without_the_store_in_a_folder_that_was_there() { compiled_again_below("no store", &[], &[("RAVUST_COLD", "0")], &["below", "educe"]); }
+
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn off_in_a_folder_that_was_there() { compiled_again_below("off", &[], &[("RAVUST_OFF", "1")], &["below", "educe"]); }

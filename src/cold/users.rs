@@ -80,7 +80,7 @@ pub fn leave(profile: &Path) -> std::io::Result<()> {
             let second = file.with_file_name(format!("{}.exe", script.split_once('-').map_or(script, |(n, _)| n).replace('_', "-")));
             if second != first && second.is_file() { crate::state::place(&file, &second)?; }
             fs::remove_file(&file)?;
-        } else if name == SAME_AS || [".rlib.was", ".rmeta.was", ".dll.was", ".so.was", ".below", ".rmeta.record"].iter().any(|e| name.ends_with(e)) { fs::remove_file(&file)?; }
+        } else if name == SAME_AS || [".rlib.was", ".rmeta.was", ".dll.was", ".so.was", ".below", ".rmeta.record", super::unit::WITH_WORDS].iter().any(|e| name.ends_with(e)) { fs::remove_file(&file)?; }
     }
     let _ = fs::remove_file(profile.join(UNITS));
     match fs::remove_dir_all(profile.join(crate::name::FOLDER)) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e), _ => Ok(()) }
