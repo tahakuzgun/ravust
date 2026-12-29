@@ -370,9 +370,9 @@ pub fn delete_all(root: &Path) -> io::Result<()> {
     let working = super::pack::stop(root);
     let _alone = alone(root);
     let gone = |r: io::Result<()>| match r { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) };
-    for d in ["index", "entry", "make", "never", "later", "settings", "once", crate::ahead::EDITED, super::users::LIST, THAWED] { empty(&root.join(d), 2)?; }
+    for d in ["index", "entry", "make", "never", "later", "share", "settings", "once", crate::ahead::EDITED, super::users::LIST, THAWED] { empty(&root.join(d), 2)?; }
     drop((_alone, working));
-    for f in ["busy", "new", "shrink", "tidied", "packed.json", LIMIT, SETUPS] { gone(fs::remove_file(root.join(f)))?; }
+    for f in ["busy", "computer", "new", "shrink", "tidied", "packed.json", LIMIT, SETUPS] { gone(fs::remove_file(root.join(f)))?; }
     let _ = fs::remove_dir(root);
     if root.ends_with(Path::new(crate::name::NAME).join("store")) && let Some(d) = root.parent() { let _ = fs::remove_dir(d); }
     Ok(())
@@ -635,6 +635,9 @@ fn thaw(file: &Path) -> io::Result<()> {
 }
 
 pub fn write_how(dir: &Path, how: &How) -> io::Result<()> { fs::write(dir.join(HOW), serde_json::to_vec(how)?) }
+
+/// What the list of `key` says about one entry.
+pub fn made(root: &Path, key: &str, entry: &str) -> Option<Made> { known(&index(root, key)).into_iter().find(|m| m.entry == entry) }
 
 /// Files `made` under `key`. The entry must be there already.
 pub fn keep(root: &Path, key: &str, made: Made) -> io::Result<()> {

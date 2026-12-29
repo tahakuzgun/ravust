@@ -4,7 +4,7 @@ use crate::name::NAME;
 pub mod program;
 
 use super::later::{self, Later};
-use super::{everywhere, log, store};
+use super::{everywhere, log, shared, store};
 use crate::state::{hash_file, identify, stamp};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -681,6 +681,10 @@ pub fn taken_or_made(rustc: &OsString, raw: &[OsString], set_up: &dyn Fn(&mut Co
     let _lock = k.begin()?;
     let (known, why) = match k.find() { Ok(made) if verify => (Some(made), String::new()), Ok(made) => match take(made) { Ok(done) => return Some(done), Err(why) => (None, why) }, Err(why) => (None, why) };
     if !verify && !is_again() && known.is_none() && u.whose == Whose::Own && k.fetch(rustc, false) && let Ok(made) = k.find() && let Ok(done) = take(made) { return Some(done); }
+    if !verify && !is_again() && known.is_none() && home.everywhere && !u.is_local() && shared::fetch(root, key, &home.id(), &|n| k.value(n), &|f| PathBuf::from(home.enter(f.to_owned(), false))) && let Ok(made) = k.find() {
+        log(&format!("{} {}: fetched from the shared folder", u.name, u.kind));
+        if let Ok(done) = take(made) { return Some(done); }
+    }
     k.empty()?;
     // Files that the kept ones shall replace: cargo would start the crates above with the ones the compiler has just made.
     let held = known.is_some() && u.whose == Whose::Own;
@@ -963,7 +967,9 @@ impl Unit {
         if !to.is_dir() { fs::create_dir_all(to.parent().unwrap_or(root)).and_then(|()| fs::rename(make, &to)).map_err(text)?; }
         let entry = made.entry.clone();
         self.note_made_from(&made);
+        let to_share = (names.home.everywhere && !made.bound && !self.is_local()).then(|| made.clone());
         store::keep(root, key, made).map_err(text)?;
+        if let Some(made) = to_share { shared::remember(root, key, &made); }
         Ok(entry)
     }
 

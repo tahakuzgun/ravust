@@ -7,14 +7,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-struct Computer { root: PathBuf }
+struct Computer { root: PathBuf, shared: PathBuf, env: Vec<(&'static str, String)> }
 
 /// Everything kept: key, whether it is good for one computer only, name of the entry.
 type Kept = BTreeMap<String, Vec<(String, bool, String)>>;
 
 impl Computer {
     fn new(test: &str, name: &str, packages: &[(&str, &str, &str)], main: &str) -> Self {
-        let c = Self { root: Path::new(env!("CARGO_TARGET_TMPDIR")).join("everywhere").join(test).join(name) };
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("everywhere").join(test).join(name);
+        // Not there, unless a test makes it.
+        let c = Self { shared: root.with_file_name("shared"), root, env: Vec::new() };
         let _ = fs::remove_dir_all(&c.root);
         let mut all = String::new();
         // As from a registry: cargo names a package in a folder of its own after that folder, one from a registry only after its version.
@@ -48,12 +50,22 @@ impl Computer {
             assert!(Command::new("chmod").arg("+x").arg(self.root.join("bin/cc")).status().unwrap().success());
             std::env::join_paths(std::iter::once(self.root.join("bin")).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap()
         };
+        // Without optimisation it takes seconds to read the whole compiler, and all of these computers have the same one. Its name says which.
+        let (mine, known) = (self.root.join("store/make"), Path::new(env!("CARGO_TARGET_TMPDIR")).join("compilers"));
+        let pass_on = |from: &Path, to: &Path| for n in names(from).iter().filter(|n| n.ends_with(".compiler")) { fs::create_dir_all(to).unwrap(); if !to.join(n).is_file() { let _ = fs::copy(from.join(n), to.join(n)); } };
+        pass_on(&known, &mine);
         let out = Command::new("cargo").args(["build", "--offline"]).current_dir(self.root.join(app)).env("CARGO_TARGET_DIR", &target).env("CARGO_INCREMENTAL", "0").env("PATH", path)
-            .env_remove("CARGO_BUILD_RUSTC_WRAPPER").env("RUSTC_WRAPPER", env!("CARGO_BIN_EXE_ravust")).env("RAVUST_SHARED", self.root.join("shared"))
+            .env_remove("CARGO_BUILD_RUSTC_WRAPPER").env("RUSTC_WRAPPER", env!("CARGO_BIN_EXE_ravust")).env("RAVUST_SHARED", &self.shared).envs(self.env.iter().map(|e| (e.0, &e.1)))
             .env("RAVUST_COLD_DIR", self.root.join("store")).env("RAVUST_COLD_LOG", &log).env("RAVUST_COLD_PACKAGES", self.root.join("packages")).env("RAVUST_COLD_PACK", "0").output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        pass_on(&mine, &known);
         let exe = target.join("debug").join(format!("app{}", std::env::consts::EXE_SUFFIX));
         (String::from_utf8(Command::new(exe).output().unwrap().stdout).unwrap(), fs::read_to_string(&log).unwrap_or_default())
+    }
+    /// The work after a build.
+    fn hand_over(&self) {
+        let done = Command::new(env!("CARGO_BIN_EXE_ravust")).arg("tidy-store").arg(self.root.join("store")).env("RAVUST_COLD_LOG", self.root.join("log")).output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
     }
     /// What is kept of `package`.
     fn kept(&self, package: &str) -> Kept {
@@ -114,6 +126,80 @@ fn the_same_names_and_bytes() {
     all[1].write("packages/takes/src/text.txt", "new");
     fs::remove_dir_all(all[1].root.join("second/target")).unwrap();
     assert_eq!(all[1].build("second").0, "1 42 new\n");
+}
+
+const PACKAGES: [(&str, &str, &str); 4] = [
+    ("below", "", "pub fn first(l: &[u8]) -> u8 { l[0] }"),
+    ("above", "[dependencies]\nbelow = \"1\"\n", "pub fn one() -> u8 { below::first(&[1u8, 2]) }"),
+    ("takes", "", "pub const TEXT: &str = include_str!(\"text.txt\");"),
+    ("plain", "", "pub fn folder() -> &'static str { env!(\"CARGO_MANIFEST_DIR\") }"),
+];
+const MAIN: &str = "fn main() { println!(\"{} {} {}\", above::one(), takes::TEXT, plain::folder()); }";
+
+/// One computer has built, and what it made lies in the folder that both use.
+fn handed_over(test: &str) -> [Computer; 2] {
+    let all = two(test, &PACKAGES, MAIN);
+    let _ = fs::remove_dir_all(&all[0].shared);
+    fs::create_dir_all(&all[0].shared).unwrap();
+    assert_eq!(all[0].build("first").0, said(&all[0], "text"));
+    assert!(names(&all[0].shared).is_empty(), "a build does not write there itself");
+    all[0].hand_over();
+    assert_eq!(results(&all[0].shared).len(), 3, "all but the one that names its folder");
+    all
+}
+fn said(c: &Computer, text: &str) -> String { format!("1 {text} {}\n", c.root.join("packages").join("plain").display()) }
+fn results(shared: &Path) -> Vec<PathBuf> { walk(shared) }
+fn fetched(log: &str) -> usize { log.matches("fetched from the shared folder").count() }
+
+/// The second computer takes what the first one made, and sees a file that is another one there.
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn taken_from_the_other_computer() {
+    let [_, b] = handed_over("fetched");
+    b.write("packages/takes/src/text.txt", "TEXT");
+    let time = fs::metadata(b.root.with_file_name("one").join("packages/takes/src/text.txt")).unwrap().modified().unwrap();
+    // As from an archive: another content with the same size and time.
+    fs::File::options().write(true).open(b.root.join("packages/takes/src/text.txt")).unwrap().set_modified(time).unwrap();
+    let (is, log) = b.build("first");
+    assert_eq!((is, fetched(&log)), (said(&b, "TEXT"), 2), "{log}");
+    assert!(log.contains("takes lib: compiled"), "{log}");
+    // From here on it is in the own store, and the folder can be away.
+    fs::remove_dir_all(&b.shared).unwrap();
+    let (is, log) = b.build("second");
+    assert_eq!((is, log.matches(" lib: taken").count(), fetched(&log)), (said(&b, "TEXT"), 4, 0), "{log}");
+}
+
+/// Damaged in the middle, cut off, and empty.
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn damaged_in_the_shared_folder() {
+    let [_, b] = handed_over("damaged");
+    for (i, f) in results(&b.shared).iter().enumerate() {
+        let mut data = fs::read(f).unwrap();
+        match i { 0 => { let at = data.len() / 2; data[at] ^= 1; } 1 => data.truncate(data.len() - 1), _ => data.clear() }
+        fs::write(f, data).unwrap();
+    }
+    let (is, log) = b.build("first");
+    assert_eq!((is, fetched(&log)), (said(&b, "text"), 0), "{log}");
+}
+
+/// A computer that does not answer, and one that is gone: the build does without, and does not ask again for every crate.
+#[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
+fn a_folder_that_does_not_answer() {
+    let [_, mut b] = handed_over("slow");
+    b.env = vec![("RAVUST_TEST_SLOW_SHARE", "60000".into())];
+    let begun = std::time::Instant::now();
+    let (is, log) = b.build("first");
+    assert_eq!((is, fetched(&log)), (said(&b, "text"), 0), "{log}");
+    assert!(begun.elapsed().as_secs() < 50, "somebody waited for it");
+    assert!(b.root.join("store/share/away").is_file(), "it is asked again and again");
+    let c = Computer::new("slow", "a third one", &PACKAGES, MAIN);
+    fs::remove_dir_all(&c.shared).unwrap();
+    assert_eq!(c.build("first").0, said(&c, "text"));
+    c.hand_over();
+    assert!(!c.shared.exists(), "it made the folder itself");
+    assert_eq!(names(&c.root.join("store/share")).len(), 4, "three for later, and the mark");
 }
 
 /// The folder in the program itself, in plain letters and in those of Windows, and what is made of it: good for one computer only.
