@@ -13,6 +13,7 @@ Changes that matter to people who use Ravust. A fault that could make a wrong pr
 - A build no longer waits forever when another one hangs. Builds that want the same crate wait for the one that is making it. After ten minutes a build now compiles the crate itself, and `ravust why` says so.
 - From the second day on, a build could spend most of its time tidying the store. The store should be tidied once a day, but the time of the last tidying was never renewed, so every newly kept crate did it again, and all others waited for it ([#34](https://github.com/tahakuzgun/ravust/issues/34)).
 - Target folders are compressed only while nobody builds ([#35](https://github.com/tahakuzgun/ravust/issues/35)). The work waited 15 minutes for a quiet moment and then began anyway, and a build in another folder did not end it. On a computer that builds without a break it took more of the drive than the builds. Without a quiet moment the folder stays as it is now, and the drive serves this work last.
+- Two computers of your own can take compiled packages from each other through a shared folder ([#18](https://github.com/tahakuzgun/ravust/issues/18)). It is off unless you set `RAVUST_SHARED` on both. Whoever can write to that folder can change your programs. [How it works](docs/first-build.md#one-folder-for-two-computers).
 
 ## 0.1.1 (27 December 2026)
 

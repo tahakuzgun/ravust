@@ -160,18 +160,31 @@ It then runs again in the real folder, now and every time.
 * The store is not a safe place for results from people you do not trust. Everybody who can write to it can change your programs.
   It lies in your own profile, like cargo's folder of packages.
 
-## The same names on two computers
+## One folder for two computers
 
-`RAVUST_SHARED=<folder>` is the first step towards one store for two computers (#18). So far nothing is written to that folder: the setting
-only makes both computers give a package the same key and the same bytes. The folders of cargo, rustup and the store become fixed words in the
-key and, by `--remap-path-prefix`, in what rustc writes. A panic in a package then names `/ravust-cargo/registry/...` as its place, and a
-debugger has to be told where that is.
+`RAVUST_SHARED=<folder>` lets two computers of one person take packages from each other. Set it on both, to a folder that both can write to, such
+as a network share. Make the folder yourself: Ravust never does, or it would fill another drive when the share is missing. Without the setting nothing changes.
 
-These stay on the computer that made them: a result that still names a folder of it, build scripts and their runs, procedural macros, and
-everything made for `target-cpu=native`. The crates above a macro are the same on both when the macro is on Ravust's list of known ones, such
-as `serde_derive`: it counts by what it was made from, because a linker writes other bytes on each computer. Any other macro could read the
-name of the user, so the crates above it stay too. A folder that a macro has turned into something else,
-a hash for example, can only be noticed when rustc says that the variable was read.
+* A build asks its own store first, then the shared folder, and compiles when neither has the package. What comes from there goes into the own store.
+* What was compiled here is handed over after the build, in the background. A result is one file that appears by a rename, so nobody sees half of one.
+* A result is taken only when the files it was made from have the same content here. Size and time don't count. Each file holds a hash of all
+  that is in it, and a damaged one is left alone.
+* No build waits for the folder. When it does not answer within a second, it isn't asked again for ten minutes.
+* Windows and Linux never take each other's results, and neither do two versions of Rust.
+
+**Whoever can write to that folder can change your programs.** The hash finds damage, not intent. Use it only for computers of your own.
+
+Both computers have to give a package the same name and the same bytes. So the folders of cargo, rustup and the store become fixed words in the key
+and, by `--remap-path-prefix`, in what rustc writes. A panic in a package then names `/ravust-cargo/registry/...` as its place, and a debugger has to be
+told where that is. Turning the setting on or off compiles all packages once more.
+
+These stay on the computer that made them: your own crates, a result that still names a folder of it, build scripts and their runs, crates that take in a
+file from their build script, procedural macros, and everything made for `target-cpu=native`. The crates above a macro are shared when the macro is on Ravust's list
+of known ones, such as `serde_derive`. It counts by what it was made from, because a linker writes other bytes on each computer. Any other macro could read the name of
+the user, so the crates above it stay too. A folder that a macro has turned into something else, a hash for example, can only be noticed when rustc says that
+the variable was read.
+
+Ravust deletes nothing in the shared folder yet. You can empty it at any time. On Linux the store is not switched on yet, so the setting does nothing there.
 
 ## What is measured
 
