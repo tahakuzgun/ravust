@@ -27,12 +27,12 @@ WORK = os.path.join(os.environ.get('RUNNER_TEMP') or os.path.join(REPO, 'target'
 # Seconds of every suite on a Ryzen 9600X (six test threads, Rust 1.101.0). They only decide which suites run together. A suite that is missing
 # here counts as 30 seconds and runs in `all`, so nobody can forget one.
 SECONDS = dict(
-    bins=15, above=23, ahead=40, attack=28, back=60, bodies=25, chain=45, checks=20, cold=51, commands=2, compressed=20, config=3, damage=39, exact=68,
+    bins=15, above=23, ahead=40, attack=28, back=60, bodies=25, chain=45, checks=20, cold=51, commands=2, compressed=20, config=3, damage=39, everywhere=40, exact=68,
     first_edit=54, first_use=18, kept_objects=6, later=4, link=22, macros=75, many=23, moved=38, old=30, once=87, os=3, other_targets=3, outside=77, outside_store=32, phone=9,
     places=37, recorded=14, release=13, rest=23, same=13, same_program=86, second=16, settings=43, shared_image=171, stand_in=4, state_above=16,
     stopped=15, store=51, surroundings=46, thinner=3, together=12, uninstall=30, unseen=6, versions=62)
 # These fail when Ravust makes a wrong program, or takes something out of a target folder that is needed (`old`). The others are about disk space, commands, settings and speed, and run every night.
-QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'named', 'old', 'once', 'os', 'other_targets', 'others', 'outside',
+QUICK = ['bins', 'above', 'attack', 'back', 'bodies', 'cold', 'damage', 'everywhere', 'exact', 'first_edit', 'kept_objects', 'link', 'macros', 'moved', 'named', 'old', 'once', 'os', 'other_targets', 'others', 'outside',
          'places', 'recorded', 'same_program', 'state_above', 'surroundings', 'unseen']
 LONGEST = 900  # A suite that needs more seconds hangs.
 
