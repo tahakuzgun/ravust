@@ -971,8 +971,8 @@ impl Unit {
     fn names_this_computer(&self, make: &Path, home: &Home) -> std::io::Result<Option<String>> {
         for e in fs::read_dir(make)?.filter_map(Result::ok) {
             let name = e.file_name().to_string_lossy().into_owned();
-            // What is linked names its own file with the debug information, which is all about places.
-            if name.ends_with(".d") || self.is_linked() && name.ends_with(".pdb") || store::is_ours(&e.file_name()) { continue; }
+            // The debug information of what is linked is all about places, and Microsoft's linker leaves two files beside it that nobody reads for a macro.
+            if name.ends_with(".d") || self.is_linked() && [".pdb", ".lib", ".exp"].iter().any(|e| name.ends_with(e)) || store::is_ours(&e.file_name()) { continue; }
             let data = fs::read(e.path())?;
             let itself = |end: usize| self.is_linked() && make.file_name().and_then(|n| n.to_str()).is_some_and(|key| data.get(end..end + key.len() + 6).is_some_and(|t| t.eq_ignore_ascii_case(format!("\\make\\{key}").as_bytes())));
             let mut folder = None;
