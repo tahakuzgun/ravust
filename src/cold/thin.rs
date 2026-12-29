@@ -78,20 +78,23 @@ pub fn saved(profile: &Path) -> u64 {
 
 fn is_off() -> bool { std::env::var_os(var!("SMALL_TARGET")).is_some_and(|v| v == "0") }
 
-/// Compresses what is there. It ends at once when a build comes, and begins again when that one is over, a few times at most. `pause` waits for a
-/// quiet moment.
-pub fn thin(profile: &Path, pause: &dyn Fn(), quiet: &Quiet<'_>) {
+/// Compresses what is there, only while nobody builds, in this folder or in another one: all of them share the drive. It ends at once when a build comes, and begins again when that one is over, a few
+/// times at most. `calm` waits for a quiet moment and says whether there is one; without it the folder stays as it is. `is_busy`: does anybody build?
+pub fn thin(profile: &Path, calm: &dyn Fn() -> bool, is_busy: &dyn Fn() -> bool, quiet: &Quiet<'_>) {
     let plain = profile.join(crate::name::FOLDER).join(PLAIN);
     if is_off() || plain.exists() { return; }
+    let comes = || (quiet.is_stopped)() || is_busy();
+    let beside = Quiet { until: quiet.until, is_stopped: &comes, low: quiet.low };
     for _ in 0..5 {
-        pause();
+        if !calm() { crate::cold::log(&format!("{}: not compressed, somebody builds", profile.display())); return; }
         while is_building(profile) { if (quiet.is_stopped)() || std::time::Instant::now() >= quiet.until { return; } std::thread::sleep(std::time::Duration::from_secs(1)); }
         let watch = Watch::over(profile);
         if watch.is_late { std::thread::sleep(std::time::Duration::from_secs(1)); continue; }
         for f in needless(profile) { let _ = fs::remove_file(f); }
         let left = left(profile);
         if left.iter().map(|f| f.1).sum::<u64>() < WORTH { return; }
-        if once(left, profile, &plain, &watch, quiet) || watch.is_cleaned() { return; }
+        crate::cold::log(&format!("{}: compressing {} files", profile.display(), left.len()));
+        if once(left, profile, &plain, &watch, &beside) || watch.is_cleaned() { return; }
     }
 }
 
@@ -143,9 +146,11 @@ mod tests {
         let look = |f: &String| { let m = fs::metadata(profile.join(f)).unwrap(); (m.len(), m.modified().unwrap(), m.created().unwrap(), fs::read(profile.join(f)).unwrap() == text) };
         let before: Vec<_> = yes.iter().map(look).collect();
         let small = |f: &String| ravust_os::size_on_disk(&profile.join(f)).unwrap() < text.len() as u64 / 2;
-        thin(&profile, &|| (), &quiet(&|| true));
+        thin(&profile, &|| true, &|| false, &quiet(&|| true));
+        thin(&profile, &|| true, &|| true, &quiet(&|| false));
+        thin(&profile, &|| false, &|| false, &quiet(&|| false));
         assert!(!yes.iter().chain(&no).all(small), "a build runs, and nothing is done to the end");
-        thin(&profile, &|| (), &quiet(&|| false));
+        thin(&profile, &|| true, &|| false, &quiet(&|| false));
         let (taken, not) = (yes.iter().filter(|f| !small(f)).collect::<Vec<_>>(), no.iter().filter(|f| small(f)).collect::<Vec<_>>());
         let there = |f: &str| profile.join(f).is_file();
         assert!(small(&"deps/macro-5.dll".into()) && !small(&"deps/mine-6.dll".into()) && !there("deps/macro-5.pdb") && there("deps/mine-6.pdb"));

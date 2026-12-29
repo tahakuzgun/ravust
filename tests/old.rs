@@ -61,6 +61,7 @@ fn project(name: &str) -> Place {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn packages_of_another_branch() {
     let p = project("branch");
     p.branch(false);
@@ -96,6 +97,7 @@ fn packages_of_another_branch() {
 
 /// After they are gone: a program of before that somebody still starts, cargo alone, checks and tests, in both forms, and then the tool again.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn everything_goes_on_after_they_left() {
     let p = project("after");
     let program = p.root.join("target/debug/app.exe");

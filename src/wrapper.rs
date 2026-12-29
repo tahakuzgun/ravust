@@ -15,6 +15,7 @@ use crate::lines;
 use crate::objects;
 use crate::state::{self, FileId, State};
 use crate::versions;
+use crate::world::World;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
@@ -24,8 +25,8 @@ use std::process::{Command, Stdio};
 
 pub fn run(rustc: &OsString, raw: &[OsString]) -> i32 {
     let call = Call::parse(raw);
-    if let Some(call) = &call { crate::ahead::recover(&call.root()); }
-    let Some(call) = call.filter(|_| std::env::var_os(var!("OFF")).is_none()) else { return plain(rustc, raw) };
+    if let Some(call) = call.as_ref().filter(|_| crate::system::ABOVE) { crate::ahead::recover(&call.root()); }
+    let Some(call) = call.filter(|_| crate::system::ABOVE && std::env::var_os(var!("OFF")).is_none()) else { return plain(rustc, raw) };
     let Some(kind) = call.kind() else { return other(rustc, raw, &call) };
     let mut job = Job { rustc, raw, dir: call.root().join(call.unit()), root: call.root(), call, kind, note: String::new(), once: false, rest: false, plain: false, read: std::cell::RefCell::default() };
     let all = state::timed("all", &job.call.crate_name);
@@ -36,9 +37,17 @@ pub fn run(rustc: &OsString, raw: &[OsString]) -> i32 {
 }
 
 /// Hands the call on, through another wrapper (sccache) when the project has one.
-pub fn plain(rustc: &OsString, raw: &[OsString]) -> i32 {
+pub fn plain(rustc: &OsString, raw: &[OsString]) -> i32 { handed_on(rustc, raw, None) }
+
+/// `above`: the folder of the kept crates that this one may stand on.
+fn handed_on(rustc: &OsString, raw: &[OsString], above: Option<&Path>) -> i32 {
     let kept = crate::cold::run(rustc, raw).or_else(|| crate::cold::run_program(rustc, raw));
-    let code = kept.unwrap_or_else(|| status(crate::next::call(rustc, raw)));
+    let code = kept.unwrap_or_else(|| {
+        let mut said = Vec::new();
+        let code = status(crate::next::call(rustc, raw, above.is_some().then_some(&mut said)));
+        if code != 0 && let Some(root) = above { start_over(root, &String::from_utf8_lossy(&said)); }
+        code
+    });
     tell(raw, kept.is_some(), code);
     code
 }
@@ -50,7 +59,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
     let package = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
     let name = if name.starts_with("build_script_") { format!("{package} (build script)") } else { name.to_owned() };
     let kind = if std::env::current_dir().is_ok_and(|d| crate::cold::store::is_package(&d)) { "Package" } else if after("--crate-type").is_some_and(|t| t == "lib" || t == "rlib") { "Lib" } else { "Linked" };
-    let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| "compiled, the store does not keep this kind of call".into());
+    let what = crate::cold::last().filter(|_| by_store).unwrap_or_else(|| if crate::system::STORE { "compiled, the store does not keep this kind of call" } else { "compiled, packages and programs are not kept on this system yet" }.into());
     let what = crate::cold::alone().unwrap_or(what);
     // The last word of the store can be about keeping the result.
     let what = if ["taken", "linked", "compiled"].iter().any(|w| what.starts_with(w)) { what } else { format!("compiled, {what}") };
@@ -59,7 +68,7 @@ fn tell(raw: &[OsString], by_store: bool, code: i32) {
 
 /// One line a crate for `ravust why`. The first field tells the cargo processes apart.
 pub(crate) fn write_line(root: &Path, name: &str, kind: &str, what: &str) {
-    let run = std::env::var("CARGO_MAKEFLAGS").unwrap_or_default();
+    let run = crate::system::build().unwrap_or_default();
     let file = root.join("log");
     if fs::metadata(&file).is_ok_and(|m| m.len() > 1 << 20) { let _ = fs::remove_file(&file); }
     let open = || fs::OpenOptions::new().create(true).append(true).open(&file);
@@ -68,7 +77,11 @@ pub(crate) fn write_line(root: &Path, name: &str, kind: &str, what: &str) {
 
 /// A crate this tool does not manage but that may use managed ones (`cdylib`, `dylib`, `staticlib`).
 fn other(rustc: &OsString, raw: &[OsString], call: &Call) -> i32 {
-    if !call.msvc { return plain(rustc, raw); }
+    if !call.msvc {
+        if !call.elf { return plain(rustc, raw); }
+        let _ = fs::create_dir_all(call.root()).and_then(|()| fs::write(call.root().join(OTHERS), b""));
+        return handed_on(rustc, raw, Some(&call.root()));
+    }
     let _ = fs::create_dir_all(call.root()).and_then(|()| fs::write(call.root().join(OTHERS), b""));
     let dir = call.root().join(call.unit());
     let run = |args: &[OsString], small: bool| {
@@ -84,6 +97,22 @@ fn other(rustc: &OsString, raw: &[OsString], call: &Call) -> i32 {
         if crate::phone::finish(call, &dir) { write_line(&call.root(), &call.crate_name, "Linked", "compiled, without the libraries that only phones need"); return 0; }
     }
     run(raw, false)
+}
+
+/// rustc says that a crate below does not fit to another one. If it is a managed one, something here is wrong: drop all
+/// of it, and take away the outputs too, so that cargo compiles every crate again.
+fn start_over(root: &Path, stderr: &str) {
+    if !stderr.contains("E0460") && !stderr.contains("E0463") { return; }
+    let units: Vec<String> = fs::read_dir(root).into_iter().flatten().filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    if !units.iter().filter_map(|u| u.rsplit_once('-')).any(|(name, _)| stderr.contains(&format!("`{name}`"))) { return; }
+    eprintln!("{NAME}: the kept crates do not fit together. Everything is dropped; please build again.");
+    for u in units {
+        let dir = root.join(u);
+        // The note could be damaged, and only cargo's files for this profile are meant.
+        let inside = |p: &Path| root.parent().is_some_and(|t| p.starts_with(t)) && !p.components().any(|c| c == std::path::Component::ParentDir) && p.extension().is_some_and(|e| e == "rmeta");
+        if let Ok(out) = fs::read_to_string(dir.join("out")) && inside(Path::new(&out)) { let _ = fs::remove_file(out); }
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 /// Exists when such a crate was built in this profile.
@@ -427,7 +456,7 @@ impl Job<'_> {
     /// `is_time`: this is such a moment. `RAVUST_PLAIN`: `0` never, `always` also in a first build, for tests.
     fn without_notes(&self, is_time: bool) -> bool {
         let asked = std::env::var(var!("PLAIN")).unwrap_or_default();
-        self.kind == Kind::Lib && self.call.unoptimised() && asked != "0" && (asked == "always" || is_time && crate::ahead::sessions(&self.call.incremental, &self.call.crate_name).is_empty())
+        crate::system::STORE && self.kind == Kind::Lib && self.call.unoptimised() && asked != "0" && (asked == "always" || is_time && crate::ahead::sessions(&self.call.incremental, &self.call.crate_name).is_empty())
     }
 
     /// Something public that was not there before, in one of the changed files: the compiler has just written its name into the metadata, and the kept one
@@ -473,10 +502,12 @@ impl Job<'_> {
         now.gone.clear();
         now.stderr = stderr.to_owned();
         let mut facts = old.interface.clone();
+        let world = World::of(&self.call);
         for path in changed.iter().chain(&old.edited) {
             let Ok(text) = fs::read_to_string(path) else { no!("{path} cannot be read") };
             // The other files were read with the names of before.
-            if interface::hides_a_known_one(&interface::macro_names(&text).difference(&old.macros).cloned().collect()) { no!("{path} has another macro with a well-known name"); }
+            let names = interface::settled(interface::all_names(&text, &world).into_iter().chain(old.macros.iter().cloned()).collect());
+            if interface::hides_a_known_one(&names.difference(&old.macros).cloned().collect()) { no!("{path} has another macro with a well-known name"); }
             facts.insert(path.clone(), interface::of(&text, &old.macros, self.call.edition >= 2021));
             let Some(id) = state::identify(Path::new(path), None) else { no!("{path} cannot be read") };
             if state::saved_since(Path::new(path), &id, start) { no!("{path} was saved while the compiler ran"); }
@@ -545,7 +576,8 @@ impl Job<'_> {
                 if change.macros_moved { no!("{what}, and an exported macro stands elsewhere"); }
                 match self.renewed(old, users, follow, what) {
                     Ok(n) => return Ok(Pinned::Renewed(n, around)),
-                    Err(why) if needed => return Err((why, around)),
+                    // On Linux the program is compiled by rustc whatever happens, and it would read the old lines from the metadata of before.
+                    Err(why) if needed || self.call.elf => return Err((why, around)),
                     Err(_) => {}
                 }
             }
@@ -872,23 +904,8 @@ impl Job<'_> {
         let code = status(child.wait());
         state::used("rustc itself", &self.call.crate_name, &child);
         if code == 0 && self.kind == Kind::Lib && self.call.msvc { let _ = objects::stamp_file(&self.call.output("rlib"), true); }
-        if code != 0 && (all.contains("E0460") || all.contains("E0463")) { self.start_over(&all); }
+        if code != 0 { start_over(&self.root, &all); }
         (code, all, held)
-    }
-
-    /// rustc says that a crate below does not fit to another one. If it is a managed one, something here is wrong: drop all
-    /// of it, and take away the outputs too, so that cargo compiles every crate again.
-    fn start_over(&self, stderr: &str) {
-        let units: Vec<String> = fs::read_dir(&self.root).into_iter().flatten().filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        if !units.iter().filter_map(|u| u.rsplit_once('-')).any(|(name, _)| stderr.contains(&format!("`{name}`"))) { return; }
-        eprintln!("{NAME}: the kept crates do not fit together. Everything is dropped; please build again.");
-        for u in units {
-            let dir = self.root.join(u);
-            // The note could be damaged, and only cargo's files for this profile are meant.
-            let inside = |p: &Path| self.root.parent().is_some_and(|t| p.starts_with(t)) && !p.components().any(|c| c == std::path::Component::ParentDir) && p.extension().is_some_and(|e| e == "rmeta");
-            if let Ok(out) = fs::read_to_string(dir.join("out")) && inside(Path::new(&out)) { let _ = fs::remove_file(out); }
-            let _ = fs::remove_dir_all(dir);
-        }
     }
 
     /// From here on nobody may trust what is remembered about this crate.
@@ -1100,12 +1117,13 @@ pub fn is_about<'a>(facts: &[u8], sources: impl IntoIterator<Item = &'a str>) ->
 fn read_source(files: Vec<String>, before: Option<&State>, own: &Call, kind: Kind, call: &str, start: u128) -> std::io::Result<Read> {
     let missing = |what: &str| std::io::Error::other(what.to_owned());
     let mut r = Read { start, inputs: BTreeMap::new(), macros: BTreeSet::new(), interface: BTreeMap::new(), beside: None };
+    let world = World::of(own);
     let looked = state::for_each(&files, |f| {
         let id = state::identify(Path::new(f), before.and_then(|b| b.inputs.get(f))).ok_or_else(|| missing(f))?;
         // rustc may have read the text before that. Nobody knows, so nothing is remembered.
         if state::saved_since(Path::new(f), &id, start) { return Err(missing(&format!("{f} was saved while the compiler ran"))); }
         let text = if kind != Kind::Linked && f.ends_with(".rs") { fs::read_to_string(f).ok() } else { None };
-        Ok((id, text.map(|t| (interface::macro_names(&t), t))))
+        Ok((id, text.map(|t| (interface::all_names(&t, &world), t))))
     });
     let mut texts = Vec::new();
     for (f, l) in files.into_iter().zip(looked) {
@@ -1113,6 +1131,7 @@ fn read_source(files: Vec<String>, before: Option<&State>, own: &Call, kind: Kin
         if let Some((mut names, t)) = text { r.macros.append(&mut names); texts.push((f.clone(), t)); }
         r.inputs.insert(f, id);
     }
+    r.macros = interface::settled(std::mem::take(&mut r.macros));
     // Reading the source takes longer than everything else here, and most files are the ones of last time.
     let before = before.filter(|b| b.macros == r.macros && b.call == call);
     let facts = state::for_each(&texts, |(f, t)| {
@@ -1145,7 +1164,7 @@ pub fn facts(dir: &Path) -> Option<Vec<u8>> {
     serde_json::to_vec(&Known { format: KNOWN, inputs: s.inputs.into_iter().map(|(p, i)| (p, i.hash)).collect(), interface: s.interface, macros: s.macros, edited: s.edited }).ok()
 }
 
-fn now() -> u128 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) }
+fn now() -> u128 { state::begin() }
 
 fn differs(old: &State, now: &Around) -> Option<String> {
     if old.call != now.call { return Some("another command line or environment".into()); }
@@ -1231,7 +1250,7 @@ fn same_file(shown: &str, file: &str, base: &Path) -> Option<bool> {
 
 pub fn plain_path(p: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
-    let p = p.replace('\\', "/").to_lowercase();
+    let p = crate::system::path(p);
     for part in p.split('/') { match part { "." | "" => {} ".." => { out.pop(); } x => out.push(x) } }
     out.join("/")
 }

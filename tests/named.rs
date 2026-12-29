@@ -1,6 +1,5 @@
 //! Cargo sets `CARGO_PRIMARY_PACKAGE` for the crates that are named with `-p`. Naming another one is no change, unless somebody reads the variable.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
-#![cfg(windows)]
 
 mod small;
 use small::{Project, toml};

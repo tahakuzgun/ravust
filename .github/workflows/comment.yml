@@ -85,10 +85,11 @@ jobs:
             }
 
             // Crates compiled and seconds, against main.
-            const compare = objects(told.compare, 10)
-            if (compare.length) {
+            for (const [title, table] of [['ripgrep', told.compare], ['ripgrep on Linux', told.compare_linux]]) {
+              const compare = objects(table, 10)
+              if (!compare.length) continue
               const cell = (c) => c && typeof c === 'object' ? `${number(c.crates)}, ${number(c.seconds)} s` : 'no result'
-              text.push('', '| ripgrep: crates compiled, time | cargo | main | this change |', '|---|---|---|---|')
+              text.push('', `| ${title}: crates compiled, time | cargo | main | this change |`, '|---|---|---|---|')
               for (const s of compare) text.push(`| ${name(s.step)} | ${cell(s.cargo)} | ${cell(s.main)} | ${cell(s.this)} |`)
               text.push('', 'The number of crates is a count. The seconds are one round on a shared computer, so small differences mean nothing.')
             }

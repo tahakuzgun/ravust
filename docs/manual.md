@@ -86,7 +86,7 @@ ravust clean --all          delete everything in the store
 The same process makes the next edits shorter: it prepares the link, and for crates that you edited in another folder of the project it makes the notes with
 which rustc goes on after a change ([state-ahead.md](state-ahead.md)). Those take room in the new target folder, 444 MB for a large crate of nushell,
 eight crates at most. It ends when you build there, and leaves the notes out on battery or when memory or room on the drive is short. It also compresses the files of
-target folders where the drive can do that.
+target folders where the drive can do that, only while nobody builds in any folder.
 
 `status` also lists every target folder that uses the store, how much it uses, and how much of that no other one does. What no folder
 uses any more, because the project was deleted, goes after a month without use, also when there is room. When the drive has less than
@@ -165,10 +165,12 @@ Faults that are known and not repaired are in [open-faults.md](open-faults.md).
   for the note "function defined here" of an error, when lines above that function came or went.
 * Dependents are kept only with compiler releases the tool was tested with, at present rustc 1.100 and 1.101. With any other,
   nightlies included, everything is recompiled as without it.
+* For another target than Windows with Microsoft's tools (`--target x86_64-unknown-linux-gnu`, or a GNU toolchain) the crates above an edit are compiled as without
+  the tool, because it cannot read there which of them hold the changed code. `cargo check` keeps them.
 * A crate that is kept still names the old version of a changed source file in its debug information, by checksum. A debugger
   that wants the exact file can refuse to show it when you step into a generic function of that file from the kept crate.
-* A macro that has the name of a well-known one (`event!`, `Builder`, `instrument`) and comes from another crate through `use other::*`, or a macro crate of your own with the
-  name of a well-known crate, is taken for the well-known one. If it does something else, crates above can be kept that should not be.
+* A macro that has the name of a well-known one (`event!`, `Builder`, `instrument`) is taken for it when it comes through a star import from a crate that hands on others under
+  a name given in its `Cargo.toml`, or when another macro wrote its definition. If it does something else, crates above can be kept that should not be.
 * The order of functions that run before `main` inside one crate (`inventory`, `ctor`) can differ from one build to the next, as with cargo. After a change of branch in a folder that was filled from the
   store a library can be compiled as cargo does it with `CARGO_INCREMENTAL=0`, and then its order is another one than after an incremental build. Each function runs once, and the order between crates
   stays. `RAVUST_PLAIN=0` keeps to incremental builds.

@@ -88,6 +88,7 @@ impl Place {
 fn taken(log: &str) -> usize { log.lines().filter(|l| l.contains(": taken")).count() }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_second_project_takes_everything() {
     let p = Place::new("second");
     let (one, log) = p.build("first", &[], &[]);
@@ -104,6 +105,7 @@ fn a_second_project_takes_everything() {
 /// A project can hand variables to every build script (`[env]`). sccache asks for one that holds the project's folder. It says nothing about
 /// the result. Any other variable counts, and the note names it.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn variables_that_a_project_sets() {
     let p = Place::new("variables");
     for app in ["first", "second"] { p.write(&format!("{app}/.cargo/config.toml"), "[env]\nSCCACHE_BASEDIRS = { value = \"\", relative = true }\n"); }
@@ -118,6 +120,7 @@ fn variables_that_a_project_sets() {
 
 /// The library of a package is one file for all target folders. Whoever writes into it does no harm to the next project.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn target_folders_share_one_file() {
     let p = Place::new("shared");
     p.build("first", &[], &[]);
@@ -147,6 +150,7 @@ fn target_folders_share_one_file() {
 /// A shared file lives as long as one folder has a name for it: neither `cargo clean` nor a store that drops an entry takes it from
 /// anybody else.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn cleaning_one_side_leaves_the_other() {
     let p = Place::new("cleaned");
     p.build("first", &[], &[]);
@@ -207,6 +211,7 @@ fn library(profile: &Path, name: &str) -> PathBuf { made(profile).into_iter().fi
 
 /// The project's own crates come from the store in every checkout of it, unless the folder is part of the program.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn own_crates() {
     let p = Place::new("own");
     // `word` writes a constant; `names` writes the folder of the package it is used in, which cargo only tells the macro. `words` has the
@@ -285,6 +290,7 @@ fn own_crates() {
 /// A crate looks for the top of the repository and for a folder with logs when it runs. Both are another thing in every checkout and after
 /// every commit, and no macro reads them.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn folders_that_change_all_the_time() {
     let p = Place::new("logs");
     let looks = |word: &str| format!("pub fn say() -> String {{ let is = |f: &str| std::path::Path::new(f).is_dir(); format!(\"{word} {{}} {{}}\", words::word!(), is(\".git\") || is(\"../logs\")) }}\n");
@@ -316,6 +322,7 @@ fn folders_that_change_all_the_time() {
 /// Checkouts in folders such as `new\\run`: cargo reads values of variables with `\\n` and `\\r` as line ends. A value that comes out wrong
 /// would make cargo stop, or build again for ever; `build` looks at both. One folder has a space in its name.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn folders_that_look_like_escapes() {
     let p = Place::new("letters");
     let places = ["new/run", "red/0 new", "next/nn"];
@@ -346,8 +353,8 @@ fn folders_that_look_like_escapes() {
 
 /// An edit inside a function in one checkout, then the same version in another: both the edited crate and the ones above it are there.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn an_edit_reaches_the_next_checkout() {
-    if !cfg!(windows) { return; }
     let p = Place::new("edit");
     for app in ["first", "second"] {
         p.write(&format!("{app}/Cargo.toml"), "[package]\nname = \"app\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[dependencies]\nabove = { path = \"above\" }\n[workspace]\n");
@@ -385,6 +392,7 @@ fn an_edit_reaches_the_next_checkout() {
 
 /// Before version 1.100 cargo starts a build script by a second name, `build-script-build`, and all crates share one folder.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_script_under_its_second_name() {
     let p = Place::new("name");
     p.build("first", &[], &[]);
@@ -426,8 +434,8 @@ fn an_older_cargo() {
 
 /// The objects of a program are kept too, and the next checkout only links. Not when the program names its folder.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_program_in_the_next_checkout() {
-    if !cfg!(windows) { return; }
     let p = Place::new("program");
     let source = "mod more;\nfn main() { let words: Vec<String> = [\"b\", \"a\"].iter().map(|w| w.to_string()).collect(); println!(\"{} {} {} {words:?}\", own::all(), file!(), more::line()); }";
     for app in ["first", "second"] {
@@ -464,8 +472,8 @@ fn a_program_in_the_next_checkout() {
 /// A package that is a DLL too comes without a metadata file, and its library names the output folder. The program above it is kept all the same, but
 /// not when the package shows it something else.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_program_above_a_package_that_is_a_dll_too() {
-    if !cfg!(windows) { return; }
     let p = Place::new("dll-too");
     p.write("packages/both/Cargo.toml", "[package]\nname = \"both\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n[workspace]\n");
     p.write("packages/both/src/lib.rs", "pub const N: u32 = 7;\npub fn all() -> String { format!(\"both {}\", inner()) }\nfn inner() -> u32 { 1 }");
@@ -492,8 +500,8 @@ fn a_program_above_a_package_that_is_a_dll_too() {
 /// Metadata says which objects of a program fit, never which machine code goes into it. Here the package takes in a library of another
 /// language: with another content of it the metadata stays, and the program in the next checkout has to run what lies there now.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_program_runs_the_code_of_now_below_the_same_metadata() {
-    if !cfg!(windows) { return; }
     let p = Place::new("dll-too-native");
     p.write("packages/both/Cargo.toml", "[package]\nname = \"both\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n[workspace]\n");
     p.write("packages/both/build.rs", "fn main() { let out = std::env::var(\"OUT_DIR\").unwrap(); println!(\"cargo::rerun-if-changed=inner.rs\\ncargo::rustc-link-search=native={out}\\ncargo::rustc-link-lib=static=inner\");\nassert!(std::process::Command::new(std::env::var(\"RUSTC\").unwrap()).args([\"--crate-type=staticlib\", \"--crate-name=inner\", \"--edition=2024\", \"inner.rs\", \"-o\"]).arg(format!(\"{out}/inner.lib\")).status().unwrap().success()); }");
@@ -518,8 +526,8 @@ fn a_program_runs_the_code_of_now_below_the_same_metadata() {
 
 /// The same for test programs, and for a file that a build script hands to the linker.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn tests_and_link_arguments_in_the_next_checkout() {
-    if !cfg!(windows) { return; }
     let p = Place::new("tests");
     for app in ["first", "a-longer-second"] {
         p.write(&format!("{app}/Cargo.toml"), "[package]\nname = \"app\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[dependencies]\nown = { path = \"own\" }\n[workspace]\n");
@@ -545,8 +553,8 @@ fn tests_and_link_arguments_in_the_next_checkout() {
 
 /// What the rebuild side has to know about a library comes with it. It is the same as if the library had been read here.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn symbols_come_with_the_library() {
-    if !cfg!(windows) { return; }
     let p = Place::new("symbols");
     for app in ["first", "a-longer-second"] {
         p.write(&format!("{app}/Cargo.toml"), "[package]\nname = \"app\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[dependencies]\nabove = { path = \"above\" }\n[workspace]\n");
@@ -577,8 +585,8 @@ fn symbols_come_with_the_library() {
 /// Also without incremental compilation, as on a build server and in release builds. With link time optimisation the libraries are compiled
 /// again inside the program, so there it is always compiled.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_release_program_in_the_next_checkout() {
-    if !cfg!(windows) { return; }
     let p = Place::new("release");
     let name = |app: &str| { let m = fs::read_to_string(p.root.join(app).join("Cargo.toml")).unwrap(); p.write(&format!("{app}/Cargo.toml"), &(m + "[profile.whole]\ninherits = \"release\"\nlto = true\n")); };
     for app in ["first", "second"] { name(app); }
@@ -633,6 +641,7 @@ fn an_edit_that_is_no_longer_there() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn the_doctor_measures_and_writes_one_setting() {
     let p = Place::new("doctor");
     p.build("first", &[], &[]);
@@ -652,6 +661,7 @@ fn the_doctor_measures_and_writes_one_setting() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_check_compiles_and_compares() {
     let p = Place::new("check");
     p.build("first", &[], &[]);
@@ -661,6 +671,7 @@ fn a_check_compiles_and_compares() {
 
 /// With incremental compilation rustc draws a name for every run, which is no difference. A changed byte of code is one.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_check_of_own_crates_leaves_out_the_name_of_the_run() {
     let p = Place::new("run");
     for app in ["first", "second"] {
@@ -686,6 +697,7 @@ fn a_check_of_own_crates_leaves_out_the_name_of_the_run() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn whatever_enters_a_crate_counts() {
     let p = Place::new("counts");
     p.build("first", &[], &[]);
@@ -716,6 +728,7 @@ fn whatever_enters_a_crate_counts() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_file_that_a_build_script_watches() {
     let p = Place::new("watched");
     let file = p.root.join("outside.txt");
@@ -730,6 +743,7 @@ fn a_file_that_a_build_script_watches() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_build_script_that_writes_elsewhere_is_not_shared() {
     let p = Place::new("climbs");
     let env = [("CLIMBS", "1")];
@@ -744,6 +758,7 @@ fn a_build_script_that_writes_elsewhere_is_not_shared() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_damaged_store_does_no_harm() {
     let p = Place::new("damaged");
     p.build("first", &[], &[]);

@@ -16,7 +16,8 @@ pub fn free_space(folder: &Path) -> Option<u64> { imp::free_space(folder) }
 /// tee log`) would wait until the last holder has ended.
 pub fn start_apart(program: &Path, args: &[&std::ffi::OsStr], folder: &Path) -> std::io::Result<()> { imp::start_apart(program, args, folder) }
 
-/// Processor time in milliseconds that a process started by this one has used. It may have ended.
+/// Processor time in milliseconds that a process started by this one has used. It may have ended, but on Linux nobody
+/// may have waited for it yet.
 pub fn processor_time(of: &std::process::Child) -> Option<u64> { imp::processor_time(of) }
 
 /// How many names the file has. `None` when the system does not say.
@@ -27,19 +28,28 @@ pub fn names_of(file: &std::fs::File) -> Option<u32> { imp::names_of(file) }
 /// network drives). For a link it is the later one of the link and what it leads to.
 pub fn change_time(file: &Path) -> Option<u128> { imp::change_time(file) }
 
+/// The clock that gives files their times, where it is another one than that of programs: nanoseconds since 1970, in larger steps. A file that is
+/// written from now on has no earlier time.
+pub fn file_clock() -> Option<u128> { imp::file_clock() }
+
 /// Does the file lie on another computer? That one may have another time.
 pub fn is_remote(file: &Path) -> bool { imp::is_remote(file) }
 
 /// The same for this process.
 pub fn own_processor_time() -> Option<u64> { imp::own_processor_time() }
 
-/// Numbers of the processes whose program has this name.
+/// Numbers of the processes whose program has this name, on Windows with its `.exe`.
 #[must_use]
 pub fn running(name: &str) -> Vec<u32> { imp::running(name) }
 
 /// The command a process was started with. `None` when it is gone or belongs to somebody else.
 #[must_use]
 pub fn command_line(process: u32) -> Option<String> { imp::command_line(process) }
+
+/// The nearest process above this one whose program has this name, as a word that no other process ever has. Linux only: Windows does not say for
+/// certain who has started a process.
+#[must_use]
+pub fn above(name: &str) -> Option<String> { imp::above(name) }
 
 /// Bytes of memory that are free now.
 #[must_use]
@@ -51,6 +61,9 @@ pub fn no_error_boxes() { imp::no_error_boxes(); }
 /// The readable name of something in C++, without its type, as Windows writes it: `std::vector<int,std::allocator<int> >::data`.
 #[must_use]
 pub fn cpp_name(name: &str) -> Option<String> { imp::cpp_name(name) }
+
+/// From now on the drive serves this program after everybody else. The class of the lowest priority is only about the processor. It is a wish: where the system does not know it nothing changes.
+pub fn after_others(child: &std::process::Child) { imp::after_others(child); }
 
 /// Does the computer run on its battery?
 #[must_use]
@@ -147,6 +160,8 @@ mod imp {
         // Zero stands for a drive that has no such time.
         (ok != 0 && to.times[3] > FROM_1601_TO_1970).then(|| (to.times[3] - FROM_1601_TO_1970) as u128 * 100)
     }
+
+    pub fn file_clock() -> Option<u128> { None }
 
     pub fn change_time(file: &Path) -> Option<u128> {
         const THE_LINK_ITSELF: u32 = 0x0020_0000;
@@ -349,6 +364,18 @@ mod imp {
 
     #[link(name = "ntdll")]
     unsafe extern "system" { fn NtQueryInformationProcess(process: *mut c_void, what: i32, to: *mut c_void, size: u32, needed: *mut u32) -> i32; }
+    #[link(name = "ntdll")]
+    unsafe extern "system" { fn NtSetInformationProcess(process: *mut c_void, what: i32, from: *const c_void, size: u32) -> i32; }
+
+    pub fn after_others(child: &std::process::Child) {
+        use std::os::windows::io::AsRawHandle;
+        const DRIVE_PRIORITY: i32 = 33;
+        // The same that Windows gives its own work in the background.
+        let very_low = 0u32;
+        // SAFETY: the handle belongs to `child` and lives as long as it, and the value is as long as said. Whether it was taken is of no matter.
+        unsafe { NtSetInformationProcess(child.as_raw_handle(), DRIVE_PRIORITY, (&raw const very_low).cast(), size_of::<u32>() as u32) };
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" { fn OpenProcess(rights: u32, inherit: i32, process: u32) -> *mut c_void; }
 
@@ -371,6 +398,8 @@ mod imp {
         let at = usize::try_from(to[1]).ok()?.checked_sub(to.as_ptr() as usize)?;
         Some(String::from_utf16_lossy(&bytes.get(at..at + long)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()))
     }
+
+    pub fn above(_: &str) -> Option<String> { None }
 
     /// `MEMORYSTATUSEX`
     #[repr(C)]
@@ -487,7 +516,11 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod imp;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     use std::path::Path;
     pub struct Guard;
@@ -497,7 +530,6 @@ mod imp {
         pub fn wait(&self, _: u32) -> bool { false }
         pub fn wait_any(_: &[&Self], _: u32) -> bool { false }
     }
-    #[cfg(unix)]
     #[cfg(unix)]
     pub fn links(file: &Path) -> Option<u32> { use std::os::unix::fs::MetadataExt; std::fs::metadata(file).ok().and_then(|m| u32::try_from(m.nlink()).ok()) }
     #[cfg(not(unix))]
@@ -515,14 +547,17 @@ mod imp {
     }
     #[cfg(not(unix))]
     pub fn change_time(_: &Path) -> Option<u128> { None }
+    pub fn file_clock() -> Option<u128> { None }
     pub fn is_remote(_: &Path) -> bool { false }
     pub fn processor_time(_: &std::process::Child) -> Option<u64> { None }
     pub fn own_processor_time() -> Option<u64> { None }
     pub struct Job;
-    pub fn tie(_: &std::process::Child) -> Option<Job> { Some(Job) }
+    pub fn tie(_: &std::process::Child) -> Option<Job> { None }
     pub fn hurry(_: &std::process::Child) {}
+    pub fn after_others(_: &std::process::Child) {}
     pub fn running(_: &str) -> Vec<u32> { Vec::new() }
     pub fn command_line(_: u32) -> Option<String> { None }
+    pub fn above(_: &str) -> Option<String> { None }
     pub fn free_memory() -> Option<u64> { None }
     pub fn no_error_boxes() {}
     pub fn cpp_name(_: &str) -> Option<String> { None }

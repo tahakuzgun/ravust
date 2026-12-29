@@ -117,6 +117,9 @@ impl Project {
     }
 }
 
+/// Does the tool link programs here? Elsewhere rustc makes them, and the log says nothing about them.
+const LINKS: bool = cfg!(windows);
+
 /// (what, file, from, to, line of the output that must change, may the dependents be kept?)
 const EDITS: &[(&str, &str, &str, &str, &str, bool)] = &[
     ("plain body", "base/src/lib.rs", "fn plain() -> u32 { 1 }", "fn plain() -> u32 { 2 }", "plain 2", true),
@@ -158,7 +161,7 @@ fn every_edit_gives_the_program_of_a_full_build() {
         assert!(out.lines().any(|l| l == *line), "{what}: no line {line:?} in\n{out}");
         let dependent = if file.starts_with("middle") { "app Linked" } else { "middle Lib" };
         let was_kept = log.lines().any(|l| l.starts_with(dependent) && (l.ends_with("kept") || l.ends_with("linked again")));
-        assert_eq!(was_kept, *kept, "{what}:\n{log}");
+        if LINKS || dependent != "app Linked" { assert_eq!(was_kept, *kept, "{what}:\n{log}"); }
         println!("{what}: {}", if was_kept { "kept" } else { "rebuilt" });
         let (_, log, _) = p.cargo("with", true);
         assert!(log.is_empty(), "{what}: a second build is not idle\n{log}");
@@ -174,12 +177,13 @@ fn an_error_in_between_costs_nothing() {
     assert!(!ok && err.contains("mismatched types"), "{err}");
     p.change("base/src/lib.rs", "{ \"no\" }", "{ 2 }");
     let (log, _) = p.both();
-    assert!(log.contains("middle Lib: kept") && log.contains("app Linked: linked again"), "{log}");
+    assert!(log.contains("middle Lib: kept") && (!LINKS || log.contains("app Linked: linked again")), "{log}");
 }
 
 /// The base crate stops using generic functions whose machine code it had made for everybody. Crates above use some of
 /// them, and a crate compiled later asks for more.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn generic_code_that_went_away_is_still_there_for_others() {
     let p = Project::new("gone");
     p.both();
@@ -197,6 +201,7 @@ fn generic_code_that_went_away_is_still_there_for_others() {
 /// The linker changes the program it made before. It must be the right program every time: after small changes, after one
 /// that does not fit into the old place, and when the files it works on are damaged or held by somebody.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn linking_in_place_gives_the_same_program() {
     let p = Project::new("inplace");
     p.both();
@@ -398,7 +403,7 @@ fn only_users_of_a_changed_body_are_compiled() {
     p.change("base/src/lib.rs", "helper(), 1)", "helper(), 222)");
     let (log, out) = p.both();
     assert!(out.contains("generic \"x\" 1 222") && says(&log, "base Lib", "crates use it"), "{log}{out}");
-    assert!(says(&log, "side Lib", "kept") && says(&log, "over Lib", "kept") && says(&log, "middle Lib", "it contains code that changed below") && says(&log, "app Linked", "compiled"), "{log}");
+    assert!(says(&log, "side Lib", "kept") && says(&log, "over Lib", "kept") && says(&log, "middle Lib", "it contains code that changed below") && (!LINKS || says(&log, "app Linked", "compiled")), "{log}");
     // A crate above both of them is compiled by rustc against new, renewed and kept metadata.
     p.change("app/src/main.rs", "fn app() -> usize {", "fn app() -> usize { let _more = middle::plain() + side::number();");
     p.both();

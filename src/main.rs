@@ -4,12 +4,14 @@ mod name;
 mod ahead;
 mod beside;
 mod call;
+mod calls;
 mod cli;
 mod coff;
 mod cold;
 mod config;
 mod coverage;
 mod debug_names;
+mod dwarf;
 mod inplace;
 mod slots;
 mod versions;
@@ -27,11 +29,14 @@ mod rest;
 mod same;
 mod seal;
 mod state;
+mod system;
+mod world;
 mod wrapper;
 
 use std::ffi::OsString;
 
 fn main() {
+    state::note_begin();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     // The work after a build does not count as a build.
     if let Some(code) = cold::keep_noted(&args) { std::process::exit(code); }
@@ -63,7 +68,7 @@ fn same_interface() -> i32 {
         if known.0 != dir {
             let mut list = Vec::new();
             rust_files(std::path::Path::new(dir), &mut list);
-            let names: BTreeSet<String> = list.iter().flat_map(|f| interface::macro_names(&read(f))).collect();
+            let names: BTreeSet<String> = list.iter().flat_map(|f| interface::macro_names(&read(f), &world::World::default())).collect();
             known = (dir.to_owned(), names.clone(), list.into_iter().map(|f| { let t = read(&f); (f, interface::of(&t, &names, true)) }).collect());
         }
         let mut after = known.2.clone();
