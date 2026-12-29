@@ -623,6 +623,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "not switched on there yet")]
     fn the_same_bytes_come_back() {
         let d = library();
         let p = pack(&d).unwrap().unwrap();

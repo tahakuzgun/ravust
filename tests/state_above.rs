@@ -44,6 +44,7 @@ fn a_name_that_is_handed_on_moves() {
 
 /// The first edit in a new folder: what the store gave says that its source files lie in the folder where it was made.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn the_folder_of_the_library_below_changes() {
     let (base, parts, wide) = ("pub mod parts;\npub mod wide;\npub use wide::wide;\n", PARTS, format!("pub fn quiet(n: usize) -> usize {{\n    n + 1\n}}\n{WIDE}"));
     let files = [("base/src/parts.rs", parts), ("base/src/wide.rs", &*wide)];

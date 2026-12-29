@@ -295,6 +295,7 @@ impl Named for u8 {}
 
     /// What is written here is what rustc writes, byte for byte.
     #[test]
+    #[cfg_attr(not(windows), ignore = "not switched on there yet")]
     fn the_same_as_from_the_compiler() {
         let top = std::env::temp_dir().join(format!("ravust-lines-{}", std::process::id()));
         for (n, more) in [&["-Cdebug-assertions=on"][..], &["-Cdebug-assertions=on", "-Ccodegen-units=1"], &["-Cdebuginfo=1"]].into_iter().enumerate() {

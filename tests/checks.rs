@@ -67,7 +67,7 @@ impl Two {
         for v in ["RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS", "CARGO_INCREMENTAL", "CLIPPY_CONF_DIR", "CLIPPY_ARGS"] { c.env_remove(v); }
         let o = c.output().unwrap();
         // The order in which crates end differs from run to run, and the two target folders have other names.
-        let text = String::from_utf8_lossy(&o.stderr).replace(&format!("\\{target}\\"), "\\target\\");
+        let text = String::from_utf8_lossy(&o.stderr).replace(&format!("{0}{target}{0}", std::path::MAIN_SEPARATOR), "/target/");
         let mut said: Vec<String> = Vec::new();
         for l in text.lines().filter(|l| !["Checking", "Compiling", "Finished", "Blocking", "Locking", "Documenting", "Generated"].iter().any(|s| l.trim_start().starts_with(s))) {
             // The last line of all belongs to no message, and stands behind the crate that ended last.
@@ -106,6 +106,7 @@ const ALL: &[&str] = &["check", "--all-targets"];
 
 /// What another folder has checked is not checked again: packages, the project's own crates, its programs and tests.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn in_a_second_folder() {
     let p = Two::new("second");
     let (ok, said, log) = p.both(FOLDERS[0], ALL, "first");
@@ -123,6 +124,7 @@ fn in_a_second_folder() {
 
 /// A check makes less than a build. Neither may take what the other has left, in either order.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn beside_a_build() {
     let p = Two::new("build");
     for (at, first, second) in [(FOLDERS[0], CHECK, &["build"][..]), (FOLDERS[1], &["build"][..], CHECK)] {
@@ -140,6 +142,7 @@ fn beside_a_build() {
 
 /// A branch that another folder had, a new one, and back. In between an edit below, a doc comment and an error above.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn branches_and_edits_after_the_store() {
     let p = Two::new("branches");
     let other = (BASE.replace("x * 2", "x * 3").replace("/// Twice.", "/// Three times.\n/// Or so."), MIDDLE.replace("base::double(4)", "base::double(5)"));
@@ -174,6 +177,7 @@ fn branches_and_edits_after_the_store() {
 
 /// A crate asks for its folder. The value is in what the check made, where a constant above can use it, so it is good for one folder.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn a_folder_in_a_constant() {
     let p = Two::new("folder");
     for at in FOLDERS {
@@ -189,6 +193,7 @@ fn a_folder_in_a_constant() {
 
 /// Without `-C incremental` the project's own crates and programs go to the store by another way.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn without_incremental() {
     let p = Two::new("plain");
     for (at, n) in FOLDERS.into_iter().zip(0..) {
@@ -204,6 +209,7 @@ fn without_incremental() {
 /// Clippy looks into a file with settings and makes only metadata, as a check does. Another setting has to give the other warning, also when the
 /// target folder is new. And neither may take what the other has left.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn clippy_reads_its_settings() {
     let p = Two::new("clippy");
     let at = FOLDERS[0];
@@ -221,6 +227,7 @@ fn clippy_reads_its_settings() {
 /// Many edits in a row below, and after each one an error or a warning above that shows code from below: directly, through a crate in between,
 /// through a macro, as a bound, as a remark in an attribute.
 #[test]
+#[cfg_attr(not(windows), ignore = "not switched on there yet")]
 fn messages_after_many_edits_below() {
     let p = Two::new("many");
     let at = FOLDERS[0];

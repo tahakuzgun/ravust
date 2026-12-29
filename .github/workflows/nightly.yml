@@ -1,6 +1,7 @@
 name: nightly
 
-# Every suite, many random edits and a real project, on main. When something is red it opens an issue, or writes into the one that is open.
+# Every suite, many random edits and a real project, on main. When something is red it opens an issue that names it, or writes into the one that is open for it.
+# Started on a branch it only shows in its summary what it would write.
 # It never closes one: a wrong program that shows up once in ten nights is still a wrong program.
 
 on:
@@ -26,16 +27,26 @@ jobs:
       which: all
       parts: '["1/5", "2/5", "3/5", "4/5", "5/5"]'
 
-  programs:
-    name: programs, Rust ${{ matrix.rust }}
+  linux:
     if: github.repository == 'tahakuzgun/ravust'
-    runs-on: windows-latest
+    uses: ./.github/workflows/suites.yml
+    with:
+      which: all
+      parts: '["1/2", "2/2"]'
+      system: ubuntu-latest
+
+  programs:
+    name: programs, Rust ${{ matrix.rust }}, ${{ matrix.system }}
+    if: github.repository == 'tahakuzgun/ravust'
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         rust: ["1.101.0", "1.100.1"]
+        system: [windows-latest, ubuntu-latest]
     env:
+      EXE: ${{ matrix.system == 'windows-latest' && '.exe' || '' }}
       RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
       # Another one every night. The issue names it, so a red night can be repeated.
       SEED: ${{ github.run_number }}
@@ -50,19 +61,19 @@ jobs:
         run: cargo build --release --locked
       - name: ripgrep with cargo and with Ravust
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py compare --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-compare.json"
+        run: python -X utf8 .github/scripts/ci.py compare --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-compare.json"
       - name: Random edits in ripgrep, machine code compared
         if: ${{ !cancelled() }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py audit ripgrep 25 --limit 70 --seed "$SEED" --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-audit.json"
+        run: python -X utf8 .github/scripts/ci.py audit ripgrep 25 --limit 70 --seed "$SEED" --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-audit.json"
       - name: Random workspaces and edits
         if: ${{ !cancelled() }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py random 45 --seed "$SEED" --tool target/release/ravust.exe --out "result-$RUSTUP_TOOLCHAIN-random.json"
+        run: python -X utf8 .github/scripts/ci.py random 45 --seed "$SEED" --tool "target/release/ravust$EXE" --out "result-$RUSTUP_TOOLCHAIN-random.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: result-programs-${{ matrix.rust }}
+          name: result-programs-${{ matrix.rust }}-${{ matrix.system }}
           path: result-*.json
           if-no-files-found: ignore
           overwrite: true
@@ -84,7 +95,7 @@ jobs:
     name: open an issue when something is red
     # A run that somebody starts on a branch says it there.
     if: ${{ always() && github.repository == 'tahakuzgun/ravust' && github.ref == 'refs/heads/main' }}
-    needs: [suites, programs, advisories]
+    needs: [suites, linux, programs, advisories]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -105,21 +116,6 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         with:
           script: |
-            const { owner, repo } = context.repo
-            const LABEL = 'nightly'
-            const red = Object.entries(JSON.parse(process.env.NEEDS)).filter(([, j]) => j.result !== 'success').map(([n, j]) => `${n}: ${j.result}`)
-            const url = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
-            const open = (await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: LABEL }))
-              .find((i) => !i.pull_request && i.user.login === 'github-actions[bot]')
-            if (red.length === 0) {
-              if (open) await github.rest.issues.createComment({ owner, repo, issue_number: open.number, body: `Green on ${context.sha.slice(0, 7)}: ${url}` })
-              return
-            }
             let rows = []
             try { rows = JSON.parse(require('fs').readFileSync('report.json', 'utf8')).rows } catch (e) { core.warning('There is no report that can be read.') }
-            const wrong = rows.filter((r) => !r.ok).slice(0, 50).map((r) => `| ${r.name} | ${r.rust} | ${r.failed.join(', ').slice(0, 400).replaceAll('|', ' ')} |`)
-            const body = [`The nightly run on ${context.sha.slice(0, 7)} is red: ${red.join(', ')}. ${url}`, '',
-              ...(wrong.length ? ['| Failed | Rust | |', '|---|---|---|', ...wrong] : ['No single test is named as red, so the log has to say what happened.'])].join('\n')
-            if (open) await github.rest.issues.createComment({ owner, repo, issue_number: open.number, body })
-            else await github.rest.issues.create({ owner, repo, title: 'The nightly run is red', labels: [LABEL], body })
-            core.setFailed(red.join(', '))
+            await require('./.github/scripts/nightly.js')({ github, context, core, needs: JSON.parse(process.env.NEEDS), rows })

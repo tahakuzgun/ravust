@@ -21,9 +21,13 @@ env:
 
 jobs:
   lint:
-    name: clippy and format
-    runs-on: windows-latest
+    name: clippy and format, ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, ubuntu-latest]
     env:
       RUSTUP_TOOLCHAIN: "1.101.0"
     steps:
@@ -34,7 +38,7 @@ jobs:
         shell: bash
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --no-self-update
       - name: Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The code is not laid out by rustfmt. This check begins on the day a rustfmt.toml is added, together with the change that formats everything.
       - name: Format
         if: ${{ !cancelled() && hashFiles('rustfmt.toml') != '' }}
@@ -46,12 +50,25 @@ jobs:
       which: quick
       parts: '["1/4", "2/4", "3/4", "4/4"]'
 
+  # What is not switched on for Linux yet (src/system.rs) is left out there, and the log says how much that is.
+  linux:
+    uses: ./.github/workflows/suites.yml
+    with:
+      which: quick
+      parts: '["1/1"]'
+      system: ubuntu-latest
+
   programs:
-    name: programs compared with cargo's
-    runs-on: windows-latest
+    name: programs compared with cargo's, ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, ubuntu-latest]
     env:
       RUSTUP_TOOLCHAIN: "1.101.0"
+      EXE: ${{ matrix.system == 'windows-latest' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,29 +83,29 @@ jobs:
         run: |
           mkdir tools
           cargo build --release --locked
-          cp target/release/ravust.exe tools/this.exe
+          cp "target/release/ravust$EXE" "tools/this$EXE"
           if git worktree add --detach before HEAD^1 && (cd before && CARGO_TARGET_DIR=../target cargo build --release --locked); then
-            cp target/release/ravust.exe tools/main.exe
+            cp "target/release/ravust$EXE" "tools/main$EXE"
           else
             echo "::warning::main could not be built, so there is nothing to compare with"
           fi
       - name: Random edits in a small workspace, machine code compared
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py audit mini2 10 --limit 15 --tool tools/this.exe --out result-audit.json
+        run: python -X utf8 .github/scripts/ci.py audit mini2 10 --limit 15 --tool "tools/this$EXE" --out result-audit.json
       - name: Random workspaces and edits
         if: ${{ !cancelled() }}
         shell: bash
-        run: python -X utf8 .github/scripts/ci.py random 4 --tool tools/this.exe --out result-random.json
+        run: python -X utf8 .github/scripts/ci.py random 4 --tool "tools/this$EXE" --out result-random.json
       - name: ripgrep with cargo, with main and with this change
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          main=(); if [ -f tools/main.exe ]; then main=(--main tools/main.exe); fi
-          python -X utf8 .github/scripts/ci.py compare --tool tools/this.exe "${main[@]}" --out result-compare.json
+          main=(); if [ -f "tools/main$EXE" ]; then main=(--main "tools/main$EXE"); fi
+          python -X utf8 .github/scripts/ci.py compare --tool "tools/this$EXE" "${main[@]}" --out result-compare.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: result-programs
+          name: result-programs-${{ matrix.system }}
           path: result-*.json
           if-no-files-found: ignore
           overwrite: true
@@ -135,7 +152,7 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [lint, suites, programs, files, repository]
+    needs: [lint, suites, linux, programs, files, repository]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -144,13 +161,13 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e 'length == 5 and all(.[]; .result == "success")' > /dev/null
+          echo "$NEEDS" | jq -e 'length == 6 and all(.[]; .result == "success")' > /dev/null
 
   # Puts the results into one file. The comment on the pull request is written by comment.yml, which has the right to do so and runs nothing from here.
   report:
     name: report
     if: ${{ always() }}
-    needs: [suites, programs]
+    needs: [suites, linux, programs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

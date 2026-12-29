@@ -4,6 +4,10 @@ Changes that matter to people who use Ravust. A fault that could make a wrong pr
 
 ## Not released yet
 
+- A program could keep an old library that one of its crates names by its path, as `#pragma comment(lib, "C:/x/extra.lib")` does, when only that library changed. Such a program is always linked again now ([#6](https://github.com/tahakuzgun/ravust/issues/6)).
+- An edit could leave old code in the crates above when a macro has the name of a well-known one, such as `event!`, `Builder` or `instrument`, and does something else. It happened when the macro came through `use other::*` or `#[macro_use]`, or from a crate of your own that has the name of a well-known crate (#5).
+- The same could happen after a call such as `other::m!` in a crate that has its own `macro_rules! m` (#5).
+- A build for another target than Windows with Microsoft's tools could keep old code. After an edit inside a generic or `#[inline]` function, a crate above it could keep its copy of the old function. It happened with `--target` for Linux, Android, embedded devices or `x86_64-pc-windows-gnu`, and with a GNU toolchain. Ordinary Windows builds and WebAssembly weren't affected. The crates above an edit are compiled now for such targets. If you built for one with 0.1.0 or 0.1.1, run `cargo clean` once.
 - A program could keep the code of an older C library. This happened when a tool replaced a `.lib` with one of the same size and kept the file's old time, as `robocopy` or `tar` do. In your own crates it took a library of more than 4 MB, in packages any library outside the project. The content counts now ([#36](https://github.com/tahakuzgun/ravust/issues/36)).
 - Naming another crate with `-p` no longer compiles crates again ([#33](https://github.com/tahakuzgun/ravust/issues/33)). Cargo sets `CARGO_PRIMARY_PACKAGE` for the crates you name, and the tool took that for a change. A crate that reads the variable, itself or in a macro, is still compiled again.
 - A build no longer waits forever when another one hangs. Builds that want the same crate wait for the one that is making it. After ten minutes a build now compiles the crate itself, and `ravust why` says so.

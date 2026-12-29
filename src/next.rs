@@ -3,7 +3,7 @@
 
 use crate::name::NAME;
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
@@ -28,17 +28,31 @@ pub fn sweep() {
 
 /// One line a build, not one a crate.
 fn say(what: &str) {
-    let build = std::env::var("CARGO_MAKEFLAGS").unwrap_or_default();
+    let build = crate::system::build().unwrap_or_default();
     let mark = std::env::temp_dir().join(format!("{NAME}-next-{:016x}", crate::objects::hash64(format!("{build}{what}").as_bytes())));
     if std::fs::File::create_new(mark).is_ok() { eprintln!("{NAME}: {what}; rustc is called without it"); }
 }
 
+/// Ends when the command has. What it says goes on at once, and into `heard`.
+fn status(c: &mut Command, heard: Option<&mut Vec<u8>>) -> io::Result<ExitStatus> {
+    let Some(heard) = heard else { return c.status() };
+    let mut child = c.stderr(std::process::Stdio::piped()).spawn()?;
+    if let Some(err) = child.stderr.take() {
+        let (mut err, mut line) = (io::BufReader::new(err), Vec::new());
+        while err.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+            let _ = io::stderr().write_all(&line);
+            heard.append(&mut line);
+        }
+    }
+    child.wait()
+}
+
 /// Calls rustc by way of the next wrapper.
-pub fn call(rustc: &OsString, args: &[OsString]) -> io::Result<ExitStatus> {
+pub fn call(rustc: &OsString, args: &[OsString], mut heard: Option<&mut Vec<u8>>) -> io::Result<ExitStatus> {
     if let Some(next) = set() {
         match program(Path::new(&next)) {
             // sccache itself goes on without its server when it is told to.
-            Some(p) => match Command::new(p).arg(rustc).args(args).env("SCCACHE_IGNORE_SERVER_IO_ERROR", "1").status() {
+            Some(p) => match status(Command::new(p).arg(rustc).args(args).env("SCCACHE_IGNORE_SERVER_IO_ERROR", "1"), heard.as_deref_mut()) {
                 // rustc ends with 1 or 101 when something is wrong with the source, sccache with 2 when something is wrong with itself.
                 Ok(s) if s.code() != Some(2) => return Ok(s),
                 _ => say(&format!("{} does not work", next.to_string_lossy())),
@@ -46,5 +60,5 @@ pub fn call(rustc: &OsString, args: &[OsString]) -> io::Result<ExitStatus> {
             None => say(&format!("{} is not there", next.to_string_lossy())),
         }
     }
-    Command::new(rustc).args(args).status()
+    status(Command::new(rustc).args(args), heard)
 }

@@ -49,7 +49,7 @@ pub fn run(rustc: &OsString, raw: &[OsString]) -> Option<i32> {
     if fs::create_dir_all(&state).is_err() { return None; }
     if take(rustc, raw, &state).is_some() { leave(); return Some(0); }
     if edited || std::env::var_os(var!("COLD_VERIFY")).is_some() { return None; }
-    let start = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let start = crate::state::begin();
     let mut c = std::process::Command::new(rustc);
     c.args(raw).stderr(std::process::Stdio::piped());
     linker::prepare(&mut c, &state, args.iter().find_map(|a| a.strip_prefix("-Clinker=").or_else(|| a.strip_prefix("linker="))));

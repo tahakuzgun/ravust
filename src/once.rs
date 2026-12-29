@@ -75,9 +75,9 @@ pub struct Quiet<'a> { pub pause: &'a dyn Fn(), pub is_busy: &'a dyn Fn() -> boo
 
 /// For tests: `RAVUST_TEST_CARGO` names another program to look for, because on a computer where others build a new cargo starts all the time.
 #[cfg(debug_assertions)]
-fn cargos() -> Vec<u32> { ravust_os::running(std::env::var(var!("TEST_CARGO")).as_deref().unwrap_or("cargo.exe")) }
+fn cargos() -> Vec<u32> { ravust_os::running(std::env::var(var!("TEST_CARGO")).as_deref().unwrap_or(crate::system::CARGO)) }
 #[cfg(not(debug_assertions))]
-fn cargos() -> Vec<u32> { ravust_os::running("cargo.exe") }
+fn cargos() -> Vec<u32> { ravust_os::running(crate::system::CARGO) }
 
 /// Until no cargo runs, a minute at most: on some computers one always does.
 fn no_cargo(quiet: &Quiet<'_>) { for _ in 0..240 { if (quiet.is_stopped)() || cargos().is_empty() { return; } std::thread::sleep(std::time::Duration::from_millis(250)); } }
@@ -129,7 +129,7 @@ pub fn is_for_all() -> bool { std::env::var_os(var!("ONCE")).is_some_and(|v| v =
 fn is_on() -> bool { cfg!(windows) && std::env::var_os(var!("ONCE")).is_none_or(|v| v != "0") }
 
 /// What `cargo install` makes leaves the target folder for good, and it can be a development build (`--debug`). No call of rustc says that it is for that, so the question is whether any runs.
-fn is_installed() -> bool { ravust_os::running("cargo.exe").into_iter().filter_map(ravust_os::command_line).any(|l| l.split_ascii_whitespace().skip(1).any(|w| w == "install")) }
+fn is_installed() -> bool { ravust_os::running(crate::system::CARGO).into_iter().filter_map(ravust_os::command_line).any(|l| l.split_ascii_whitespace().skip(1).any(|w| w == "install")) }
 
 /// Where a program has its C runtime.
 #[derive(PartialEq)]
