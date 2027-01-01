@@ -2,22 +2,28 @@
 
 Changes that matter to people who use Ravust. A fault that could make a wrong program is always listed first, with the edits that could trigger it.
 
-## Not released yet
+## 0.1.2 (1 January 2027)
+
+The first five points can leave old code in a program. If you use 0.1.0 or 0.1.1, please update.
 
 - A program could keep an old library that one of its crates names by its path, as `#pragma comment(lib, "C:/x/extra.lib")` does, when only that library changed. Such a program is always linked again now ([#6](https://github.com/tahakuzgun/ravust/issues/6)).
 - An edit could leave old code in the crates above when a macro has the name of a well-known one, such as `event!`, `Builder` or `instrument`, and does something else. It happened when the macro came through `use other::*` or `#[macro_use]`, or from a crate of your own that has the name of a well-known crate (#5).
 - The same could happen after a call such as `other::m!` in a crate that has its own `macro_rules! m` (#5).
 - A build for another target than Windows with Microsoft's tools could keep old code. After an edit inside a generic or `#[inline]` function, a crate above it could keep its copy of the old function. It happened with `--target` for Linux, Android, embedded devices or `x86_64-pc-windows-gnu`, and with a GNU toolchain. Ordinary Windows builds and WebAssembly weren't affected. The crates above an edit are compiled now for such targets. If you built for one with 0.1.0 or 0.1.1, run `cargo clean` once.
 - A program could keep the code of an older C library. This happened when a tool replaced a `.lib` with one of the same size and kept the file's old time, as `robocopy` or `tar` do. In your own crates it took a library of more than 4 MB, in packages any library outside the project. The content counts now ([#36](https://github.com/tahakuzgun/ravust/issues/36)).
+- Ravust runs on Linux in a first part: after an edit it keeps the crates above that can't notice it, and it brings back earlier results of your own crates. The shared store, build scripts, the faster link, the smaller build folder and `ravust setup` don't work there yet, so you switch it on with `RUSTC_WRAPPER=ravust` ([how](README.md#linux), [#16](https://github.com/tahakuzgun/ravust/issues/16)).
 - Naming another crate with `-p` no longer compiles crates again ([#33](https://github.com/tahakuzgun/ravust/issues/33)). Cargo sets `CARGO_PRIMARY_PACKAGE` for the crates you name, and the tool took that for a change. A crate that reads the variable, itself or in a macro, is still compiled again.
 - A build no longer waits forever when another one hangs. Builds that want the same crate wait for the one that is making it. After ten minutes a build now compiles the crate itself, and `ravust why` says so.
 - From the second day on, a build could spend most of its time tidying the store. The store should be tidied once a day, but the time of the last tidying was never renewed, so every newly kept crate did it again, and all others waited for it ([#34](https://github.com/tahakuzgun/ravust/issues/34)).
 - Old forms of programs no longer fill the target folder ([#29](https://github.com/tahakuzgun/ravust/issues/29)). Of each program, test and example the three that were compiled last stay, and every one from the last day. What Ravust kept for the others goes too.
 - Target folders are compressed only while nobody builds ([#35](https://github.com/tahakuzgun/ravust/issues/35)). The work waited 15 minutes for a quiet moment and then began anyway, and a build in another folder did not end it. On a computer that builds without a break it took more of the drive than the builds. Without a quiet moment the folder stays as it is now, and the drive serves this work last.
 - Tidying the store no longer runs for hours ([#25](https://github.com/tahakuzgun/ravust/issues/25)). It began again from the start whenever a build had kept something new meanwhile, and with many target folders one round alone took long. One run now works for about five minutes, the next one goes on where it stopped, and after a long run there is a rest of up to half an hour.
-- A link that fails now always says which file it was for and how the linker ended. When the linker ends without a word, it is called once more before the build fails ([#30](https://github.com/tahakuzgun/ravust/issues/30)).
-- Setting or removing `RAVUST_SHARED` no longer breaks the next build in a target folder that was there before. After a build that ended early, cargo can compile one package again but not the crates above it. With the setting the package got other names inside, the crates above no longer recognised it, and rustc stopped with `can't find crate` (E0463) or `possibly newer version of crate` (E0460). A package that is compiled again now keeps the names it had in that folder. The setting was never in a release. A rarer form of the same error remains, in 0.1.0 and 0.1.1 as well: after a build that ended early, when you then switch Ravust off, take it out or empty its store. It concerns packages that include code from their build script, and with `RAVUST_SHARED` any package when Ravust is taken out. rustc refuses such a mix, so no wrong program comes out of it. Build once more, and it is repaired.
+- On Windows, a link that fails now always says which file it was for and how the linker ended. When the linker ends without a word, it is called once more before the build fails ([#30](https://github.com/tahakuzgun/ravust/issues/30)).
 - Two computers of your own can take compiled packages from each other through a shared folder ([#18](https://github.com/tahakuzgun/ravust/issues/18)). It is off unless you set `RAVUST_SHARED` on both. Whoever can write to that folder can change your programs. [How it works](docs/first-build.md#one-folder-for-two-computers).
+
+### Known limits
+
+- After a build that ended early, the next one can stop with `E0463` or `E0460` when Ravust was switched off or its store was emptied in between ([#57](https://github.com/tahakuzgun/ravust/issues/57)). It concerns packages that include code from their build script, and with `RAVUST_SHARED` any package when Ravust is taken out. rustc refuses such a mix, so no wrong program comes out of it. Build once more.
 
 ## 0.1.1 (27 December 2026)
 

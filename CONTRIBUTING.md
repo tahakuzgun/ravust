@@ -6,7 +6,7 @@ I work on this alone. If you plan a larger change, open an issue first so you do
 
 ## Build and test
 
-You need Windows, the Rust toolchain named below and Microsoft's build tools.
+On Windows you need the Rust toolchain named below and Microsoft's build tools. On Linux the toolchain and a C compiler are enough. Tests of parts that don't work there yet are left out.
 
 ```powershell
 git clone https://github.com/tahakuzgun/ravust
@@ -31,7 +31,7 @@ Use a separate store for this. A bug in your version can then never reach the pr
 
 ## What happens to your pull request
 
-GitHub builds it on Windows and runs the suites that fail when Ravust makes a wrong program, with each tested Rust release. It also compares random edits with cargo and builds ripgrep with cargo, with main and with your change. A comment then says what failed, how many crates were compiled and how long it took. On your first pull request I have to press a button before any of this starts.
+GitHub builds it on Windows and Linux and runs the suites that fail when Ravust makes a wrong program, with each tested Rust release. It also compares random edits with cargo and builds ripgrep with cargo, with main and with your change. A comment then says what failed, how many crates were compiled and how long it took. On your first pull request I have to press a button before any of this starts.
 
 You can run the same things yourself:
 
