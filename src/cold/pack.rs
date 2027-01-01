@@ -28,6 +28,22 @@ const LOST: Duration = Duration::from_secs(60);
 const QUIET: Duration = Duration::from_secs(3);
 /// On a machine that builds without a break the work is done all the same.
 const PATIENCE: Duration = Duration::from_secs(15 * 60);
+/// So long one run may tidy, without the time it waits for builds. The next one goes on at the place where it stopped.
+const LIMIT: Duration = Duration::from_secs(5 * 60);
+/// After tidying nobody does it again for this many times as long as it took. A computer with many target folders would be at it all day otherwise.
+const REST: u32 = 6;
+/// Tidying that took less is no burden.
+const SHORT: Duration = Duration::from_secs(10);
+/// Where the last run stopped: the name of the step, or nothing when it came to the end.
+const PLACE: &str = "place";
+/// Its time says until when nobody tidies.
+const RESTS: &str = "rests";
+
+/// For tests: `RAVUST_TEST_TIDY` sets another limit, in milliseconds.
+#[cfg(debug_assertions)]
+fn most() -> Duration { std::env::var(var!("TEST_TIDY")).ok().and_then(|v| v.parse().ok()).map_or(LIMIT, Duration::from_millis) }
+#[cfg(not(debug_assertions))]
+fn most() -> Duration { LIMIT }
 
 /// Size of an entry, and what it takes on the disk.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,30 +166,78 @@ pub fn work(root: &Path, beside: bool) {
         crate::inplace::prepare_waiting(&super::users::folders(root), &quiet);
         crate::ahead::make_waiting(root, &super::users::folders(root), &quiet, false);
         wait(root, until);
-        let pause = || if is_busy(root) { wait(root, until); };
-        // The same, and whether there is quiet now.
-        let calm = || !is_busy(root) || wait(root, until);
-        // There are such entries only after a first build, and then no link waits for anything.
-        super::later::settle(root, &pause, &|| is_stopped(root));
-        super::shared::hand_over(root, &|| calm() && !is_stopped(root));
-        // Programs whose link is long get their packages in one piece for the next edit.
-        if !is_stopped(root) { crate::once::make_waiting(root, &crate::once::Quiet { pause: &pause, is_busy: &|| is_busy(root) || is_stopped(root), is_stopped: &|| is_stopped(root), low: &|c| { low(c); } }); }
-        for profile in super::users::folders(root) { pause(); if !is_stopped(root) { super::old::leave(root, &profile, &|| is_stopped(root)); super::old::forms(&profile, &|| is_stopped(root)); } }
-        tighten(root, WORTH, &calm);
-        if !is_stopped(root) { compress(root, WORTH, &calm); }
-        for profile in super::users::folders(root) { if !is_stopped(root) { compress_versions(&profile, &calm); } }
-        for profile in super::users::folders(root) { if !is_stopped(root) { super::thin::thin(&profile, &|| wait(root, until), &|| is_busy(root), &quiet); } }
+        let tidied = tidy(root, beside, until);
         if is_stopped(root) { return; }
-        store::drop_unnamed(root);
-        store::drop_unused(root);
-        crate::next::sweep();
-        crate::ahead::sweep(root);
-        crate::once::sweep(root);
-        store::shrink(root, store::budget());
         // What somebody came in between of. As the last, because it waits longer and longer, and nothing else shall wait for it.
         crate::ahead::make_waiting(root, &super::users::folders(root), &quiet, true);
+        // Something is left, and a build that comes later takes it up. Whatever was built meanwhile waits for that one, too, or this would never end.
+        if !matches!(tidied, Tidied::All) { let _ = crate::state::mark(&root.join("new")); }
         drop(alone);
-        if !root.join("new").is_file() { return; }
+        if matches!(tidied, Tidied::Part) || matches!(tidied, Tidied::Rests) || !root.join("new").is_file() { return; }
+    }
+}
+
+/// How far the tidying came.
+enum Tidied { All, Part, /** It is too early for the next time. */ Rests }
+
+/// What is done one after the other. Those for a target folder come once for each.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step { Settle, HandOver, Once, Old, Tighten, Compress, Versions, Thin, Sweep }
+
+/// Tidies the store and the target folders, for a few minutes at most when it runs beside builds. Each step looks for what is left of it, so one that was cut off goes on where it was.
+fn tidy(root: &Path, beside: bool, until: Instant) -> Tidied {
+    if beside && fs::metadata(root.join(RESTS)).and_then(|m| m.modified()).is_ok_and(|t| t > std::time::SystemTime::now() && t.elapsed().is_err_and(|e| e.duration() <= LIMIT * REST)) { return Tidied::Rests; }
+    let folders: BTreeSet<PathBuf> = super::users::folders(root).into_iter().collect();
+    let each = |s: Step, name: &str| folders.iter().map(|f| (format!("{name} {}", f.display()), s, Some(f))).collect::<Vec<_>>();
+    let one = |s: Step, name: &str| vec![(name.to_owned(), s, None)];
+    let steps = [one(Step::Settle, "settle"), one(Step::HandOver, "hand over"), one(Step::Once, "once"), each(Step::Old, "old"), one(Step::Tighten, "tighten"), one(Step::Compress, "compress"),
+        each(Step::Versions, "versions"), each(Step::Thin, "thin"), one(Step::Sweep, "sweep")].concat();
+    let place = root.join(PLACE);
+    // Whoever tidies by hand does all of it, and so does the next one when the folder it stopped at is gone.
+    let first = fs::read_to_string(&place).ok().filter(|_| beside).and_then(|p| steps.iter().position(|s| s.0 == p)).unwrap_or(0);
+    let (begun, waited, most) = (Instant::now(), std::cell::Cell::new(Duration::ZERO), most());
+    let quiet_again = || { let t = Instant::now(); let is = wait(root, until); waited.set(waited.get() + t.elapsed()); is };
+    let took = || begun.elapsed().saturating_sub(waited.get());
+    let is_over = || is_stopped(root) || beside && took() >= most;
+    let pause = || if is_busy(root) { quiet_again(); };
+    // The same, and whether there is quiet now.
+    let calm = || !is_over() && (!is_busy(root) || quiet_again());
+    let mut stopped = None;
+    for (i, (name, step, folder)) in steps.iter().enumerate().skip(first) {
+        pause();
+        if is_stopped(root) { return Tidied::Part; }
+        if i > first && is_over() { stopped = Some(name); break; }
+        match (step, folder) {
+            // There are such entries only after a first build, and then no link waits for anything.
+            (Step::Settle, _) => super::later::settle(root, &pause, &is_over),
+            (Step::HandOver, _) => super::shared::hand_over(root, &calm),
+            // Programs whose link is long get their packages in one piece for the next edit. One that is begun is finished, unless a build comes: half of it is worth nothing.
+            (Step::Once, _) => crate::once::make_waiting(root, &crate::once::Quiet { pause: &pause, is_busy: &|| is_busy(root) || is_stopped(root), is_stopped: &is_over, low: &|c| { low(c); } }),
+            (Step::Old, Some(f)) => { super::old::leave(root, f, &is_over); super::old::forms(f, &is_over); }
+            (Step::Tighten, _) => tighten(root, WORTH, &calm),
+            (Step::Compress, _) => compress(root, WORTH, &calm),
+            (Step::Versions, Some(f)) => compress_versions(f, &calm),
+            // After somebody came in between it waits for a quiet moment.
+            (Step::Thin, Some(f)) => { let came = std::cell::Cell::new(false); super::thin::thin(f, &|| if came.replace(true) { !is_over() && quiet_again() } else { calm() }, &|| is_busy(root), &crate::inplace::Quiet { until, is_stopped: &is_over, low: &|c| { low(c); } }); }
+            (Step::Sweep, _) => {
+                store::drop_unnamed(root);
+                store::drop_unused(root);
+                crate::next::sweep();
+                crate::ahead::sweep(root);
+                crate::once::sweep(root);
+                store::shrink(root, store::budget());
+            }
+            (_, None) => {}
+        }
+        // The last one is always done to its end. One that had a whole run for itself makes room for the next, or the rest would never have its turn.
+        if is_over() && i + 1 < steps.len() { stopped = steps.get(i + usize::from(i == first)).map(|s| &s.0); break; }
+    }
+    if is_stopped(root) { return Tidied::Part; }
+    let took = took();
+    if beside && took >= SHORT.min(most) { let _ = fs::File::create(root.join(RESTS)).and_then(|f| f.set_modified(std::time::SystemTime::now() + took.min(LIMIT) * REST)); }
+    match stopped {
+        Some(name) => { super::log(&format!("tidying stopped after {} s, it goes on with {name}", took.as_secs())); let _ = write_atomic(&place, name.as_bytes()); Tidied::Part }
+        None => { let _ = fs::remove_file(&place); if first == 0 { Tidied::All } else { Tidied::Part } }
     }
 }
 

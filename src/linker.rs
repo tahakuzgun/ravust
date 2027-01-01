@@ -12,6 +12,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const DIR: &str = var!("LINK_DIR");
 const REAL: &str = var!("LINKER");
@@ -60,32 +61,51 @@ pub fn expect_since(dir: &Path, start: u128) {
 pub fn as_linker(raw: &[OsString]) -> Option<i32> {
     let dir = PathBuf::from(std::env::var_os(DIR)?);
     let (program, first) = real(&std::env::var(REAL).unwrap_or_default());
-    let Some(given) = expand(raw) else { return Some(as_given(&program, &first, raw, &dir)) };
+    let code = linked(raw, &dir, &program, &first);
+    // One line that names the step and the file, whatever the linker has said. Without it a link could fail and nobody knew why.
+    if code != 0 {
+        let out = expand(raw).and_then(|a| made(&a)).unwrap_or_else(|| dir.display().to_string());
+        eprintln!("{NAME}: the link of {out} failed: {program} ended with code {code}{}", if SILENT.load(Ordering::Relaxed) { " and gave no reason, also when it was called once more as rustc asked for it" } else { "" });
+    }
+    Some(code)
+}
+
+/// The last linker that failed gave no reason. Somebody may have ended it, or the memory was full, so it gets another chance.
+static SILENT: AtomicBool = AtomicBool::new(false);
+
+/// The file that the linker was to make: `/OUT:x` for Microsoft's and `rust-lld`, `-o x` for the others.
+fn made(args: &[String]) -> Option<String> {
+    args.iter().find_map(|a| a.get(..5).filter(|f| f.eq_ignore_ascii_case("/OUT:") || f.eq_ignore_ascii_case("-OUT:")).and_then(|_| a.get(5..))).map(str::to_owned)
+        .or_else(|| args.iter().position(|a| a == "-o").and_then(|i| args.get(i + 1)).cloned())
+}
+
+fn linked(raw: &[OsString], dir: &Path, program: &str, first: &[String]) -> i32 {
+    let Some(given) = expand(raw) else { return as_given(program, first, raw, dir) };
     let mut args: Vec<String> = first.iter().cloned().chain(given).collect();
-    if std::env::var_os(REST).is_some() && std::env::var_os(ASSIST).is_none() && let Some(code) = hand_on(&program, &first, raw, &args, &dir) { return Some(code); }
-    let more = ghosts(&dir, &args);
+    if std::env::var_os(REST).is_some() && std::env::var_os(ASSIST).is_none() && let Some(code) = hand_on(program, first, raw, &args, dir) { return code; }
+    let more = ghosts(dir, &args);
     let added = !more.is_empty();
     args.extend(more);
     let assist = std::env::var_os(ASSIST).is_some();
-    if assist && crate::phone::small_dll(&args, &dir) { return Some(0); }
+    if assist && crate::phone::small_dll(&args, dir) { return 0; }
     // It may be this tool that stood in the way. What rustc asked for must work whenever it works without the tool.
-    let whatever = |code: i32| if code == OURS || code != 0 && added { as_given(&program, &first, raw, &dir) } else { code };
+    let whatever = |code: i32| if code == OURS || code != 0 && (added || SILENT.load(Ordering::Relaxed)) { as_given(program, first, raw, dir) } else { code };
     if assist {
-        let code = whatever(call(&program, &args, &dir, None, &BTreeMap::new()));
-        if code == 0 { crate::phone::after(&args, &dir); }
-        return Some(code);
+        let code = whatever(call(program, &args, dir, None, &BTreeMap::new()));
+        if code == 0 { crate::phone::after(&args, dir); }
+        return code;
     }
-    if std::env::var_os(REST).is_some() { return Some(whatever(link(&program, &args, &dir, None, &BTreeMap::new()))); }
+    if std::env::var_os(REST).is_some() { return whatever(link(program, &args, dir, None, &BTreeMap::new())); }
     let name = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
     // The linker only reads them, so the objects get their second names beside it. What is known of the last link stays until this one is good.
     let (code, taken) = std::thread::scope(|s| {
-        let taken = s.spawn(|| { let _t = state::timed("record: beside", &name); take(&dir, program.clone(), args.iter().filter(|a| !a.ends_with(".kept.o")).cloned()) });
-        (whatever(link(&program, &args, &dir, None, &BTreeMap::new())), taken.join().ok().flatten())
+        let taken = s.spawn(|| { let _t = state::timed("record: beside", &name); take(dir, program.to_owned(), args.iter().filter(|a| !a.ends_with(".kept.o")).cloned()) });
+        (whatever(link(program, &args, dir, None, &BTreeMap::new())), taken.join().ok().flatten())
     });
     let _t = state::timed("record", &name);
     if code != 0 { let _ = state::remove_folder(&dir.join(TAKEN)); }
-    else if taken.and_then(|r| settle_record(&dir, &r)).is_none() { let _ = fs::remove_file(dir.join("link.json")); }
-    Some(code)
+    else if taken.and_then(|r| settle_record(dir, &r)).is_none() { let _ = fs::remove_file(dir.join("link.json")); }
+    code
 }
 
 /// Another linker than Microsoft's cannot patch, and when two parts are refused as well nothing is left to win. Then it gets the very arguments of rustc, and nobody makes a key, keeps the program or looks for code that a library
@@ -325,13 +345,17 @@ fn run(c: &mut Command, program: &str, dir: &Path, in_place: bool, own: Option<&
     // rustc shows what a linker prints. From link.exe it takes only lines with an error code, but it knows link.exe by its
     // name, so that is done here. The rest is progress in the language of the user.
     let quiet = Path::new(program).file_name().is_some_and(|n| n.eq_ignore_ascii_case("link.exe"));
-    if quiet { c.stdout(Stdio::piped()); }
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
     let wait = |c: &mut Command| {
         let mut p = c.spawn()?;
-        let mut stdout = Vec::new();
-        if let Some(mut o) = p.stdout.take() { std::io::Read::read_to_end(&mut o, &mut stdout)?; }
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let (out, err) = (p.stdout.take(), p.stderr.take());
+        std::thread::scope(|s| {
+            s.spawn(|| err.map(|mut e| std::io::Read::read_to_end(&mut e, &mut stderr)));
+            out.map_or(Ok(0), |mut o| std::io::Read::read_to_end(&mut o, &mut stdout))
+        })?;
         let status = p.wait()?;
-        Ok::<_, std::io::Error>((std::process::Output { status, stdout, stderr: Vec::new() }, ravust_os::processor_time(&p)))
+        Ok::<_, std::io::Error>((std::process::Output { status, stdout, stderr }, ravust_os::processor_time(&p)))
     };
     match wait(c) {
         Ok((o, used)) => {
@@ -342,13 +366,16 @@ fn run(c: &mut Command, program: &str, dir: &Path, in_place: bool, own: Option<&
                 if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(f) { let _ = f.write_all(&[if in_place { &o.stdout[..] } else { &[] }, end.as_bytes()].concat()); }
             }
             let code = |l: &[u8]| memchr::memmem::find_iter(l, b"LNK").any(|i| l.get(i + 3..i + 7).is_some_and(|d| d.iter().all(u8::is_ascii_digit)) && l.get(i..i + 7) != Some(b"LNK6004"));
-            for l in o.stdout.split_inclusive(|b| *b == b'\n').filter(|l| code(l)) { let _ = std::io::stdout().write_all(l); }
+            let mut told = !o.stderr.trim_ascii().is_empty();
+            let _ = std::io::stderr().write_all(&o.stderr);
+            for l in o.stdout.split_inclusive(|b| *b == b'\n').filter(|l| !quiet || code(l)) { told |= !l.trim_ascii().is_empty(); let _ = std::io::stdout().write_all(l); }
+            SILENT.store(!o.status.success() && !told, Ordering::Relaxed);
             // `LNK1104`: a file cannot be opened.
             let has = |w: &str| memchr::memmem::find(&o.stdout, w.as_bytes()).is_some();
             if !o.status.success() && has("LNK1104") && own.is_some_and(has) { return OURS; }
             o.status.code().unwrap_or(1)
         }
-        Err(e) => { eprintln!("{NAME}: cannot start {program}: {e}"); OURS }
+        Err(e) => { SILENT.store(false, Ordering::Relaxed); eprintln!("{NAME}: cannot start {program}: {e}"); OURS }
     }
 }
 
