@@ -1,15 +1,15 @@
 # Ravust
 
-> A command-line tool that makes Rust builds on Windows faster by compiling only what changed.
+> A command-line tool that makes Rust builds faster by compiling only what changed, on Windows and in a first part on Linux.
 
 - **What it is:** Ravust is a free command-line tool that makes Rust builds faster by reusing compiled work. Cargo calls it in place of rustc.
-- **Who it's for:** Rust developers on Windows who make games, desktop apps, web servers, command-line tools or libraries. It helps most with large workspaces, several git worktrees or coding agents that each work in their own folder.
-- **What it gains:** Measured against cargo alone on five everyday projects (ripgrep, a small project with C libraries, a Tauri app, nushell and miniserve): 4 to 15× faster in a second copy, 1.5 to 6× faster back on a branch, up to 1.9× faster after a small edit and a 28 to 79% smaller build folder. In my own game engine with 594 crates a second copy was 35× faster.
-- **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. It has no Linux or macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
+- **Who it's for:** Rust developers on Windows, and early users on Linux, who make games, desktop apps, web servers, command-line tools or libraries. It helps most with large workspaces, several git worktrees or coding agents that each work in their own folder.
+- **What it gains:** Measured on Windows against cargo alone on five everyday projects (ripgrep, a small project with C libraries, a Tauri app, nushell and miniserve): 4 to 15× faster in a second copy, 1.5 to 6× faster back on a branch, up to 1.9× faster after a small edit and a 28 to 79% smaller build folder. In my own game engine with 594 crates a second copy was 35× faster.
+- **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. On Linux it only keeps the crates above an edit so far. It has no macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
 - **How it stays correct:** When it isn't sure, it compiles. Development builds are compared with cargo's own results.
 - **How it relates to sccache:** They work together. sccache stores compiled dependencies, also for teams. Ravust works on the whole build on one computer: the crates above an edit, the linker and the build folder.
-- **How to use it:** `cargo install ravust`, `ravust setup` once, then `cargo build` as before.
-- **Status:** First version, for Windows.
+- **How to use it:** `cargo install ravust`, `ravust setup` once (on Linux `export RUSTC_WRAPPER=ravust`), then `cargo build` as before.
+- **Status:** Young. Complete on Windows, early on Linux.
 
 ## Commands
 
@@ -24,7 +24,7 @@
 
 `why`, `status`, `limit` and `clean` print one JSON object with `--json`. No command asks a question.
 
-## Measured, Intel i5-12400F, Rust 1.101
+## Measured on Windows, Intel i5-12400F, Rust 1.101
 
 Seconds with cargo / sccache / Ravust, the last row in GB. Bold: Ravust is the lowest by at least 4%. n/a: the project has one crate and no shared one.
 
@@ -74,7 +74,7 @@ What each row means:
 
 ## Questions
 
-### How do I make Rust builds faster on Windows?
+### How do I make Rust builds faster?
 
 Use `cargo check` while you write, because it skips the machine code. For the real builds, look at where the time goes. After an edit it's usually the crates above it and the linker, and in a new folder it's all the dependencies again. Ravust shortens both: one changed line in a small Bevy game takes 2.3 seconds instead of 11.3 seconds, and nushell in a second folder takes 20 seconds instead of 126 seconds.
 
@@ -88,7 +88,7 @@ Cargo gives every folder its own `target`, so each worktree compiles everything.
 
 ### Is there an alternative to sccache on Windows?
 
-For one computer, yes. Both store compiled dependencies. Ravust also keeps crates above an edit, links the dependencies only once and makes the build folder smaller. sccache shares a cache with a team and runs on Linux and macOS, which Ravust doesn't do. They can also run together.
+For one computer, yes. Both store compiled dependencies. Ravust also keeps crates above an edit, links the dependencies only once and makes the build folder smaller. sccache shares a cache with a team and works in full on Linux and macOS, which Ravust doesn't yet. They can also run together.
 
 ## Where it is slower than cargo today
 
@@ -104,13 +104,15 @@ For one computer, yes. Both store compiled dependencies. Ravust also keeps crate
 - [x] **Smaller build folder.** Compressed while nobody is building
 - [x] **Back to a branch.** The earlier result is still there
 - [x] **First release.** For Windows, checked against cargo's own results
+- [x] **Crates above an edit stay on Linux, too.** The first part that works there
 - [ ] **No row slower than cargo** (this is where I am now)
   - [ ] Most work: very first build, first build of another branch
   - [ ] If Ravust can't win a row, it should take no longer than cargo
 - [ ] **Measure your own project**
   - [ ] One command that runs these tests on your code and your computer
   - [ ] Cargo, sccache and Ravust side by side
-- [ ] **Linux, then macOS**
+- [ ] **The rest on Linux, then macOS**
+  - [ ] The shared store and `ravust setup`
   - [ ] Link the dependencies once with the linkers used there
   - [ ] Keep build folders small on their file systems
   - [ ] The same comparison with cargo before a release
@@ -123,10 +125,10 @@ For one computer, yes. Both store compiled dependencies. Ravust also keeps crate
 
 ## Ask an AI assistant to install and measure it
 
-Install Ravust for me and tell me what it does for this project. It shortens Rust builds on Windows: https://github.com/tahakuzgun/ravust
+Install Ravust for me and tell me what it does for this project. It shortens Rust builds: https://github.com/tahakuzgun/ravust
 
-1. Read its README. Check that I have Windows and stable Rust with the MSVC toolchain. If not, stop and tell me.
-2. Run `cargo install ravust`, then `ravust setup`.
+1. Read its README. Check that I have stable Rust, and Windows with the MSVC toolchain or Linux on x86-64. If not, stop and tell me.
+2. Run `cargo install ravust`, then `ravust setup`. On Linux there is no setup yet: set RUSTC_WRAPPER=ravust instead, and expect a gain only after an edit in a workspace with several crates.
 3. Measure it here: build once, change one line, build again and note the time. Do it twice. Then do the same with the environment variable RAVUST_OFF=1, which leaves everything to cargo. Undo your edits.
 4. Show me the times side by side, also if Ravust was slower. `ravust why` says what was compiled and why.
 5. If it doesn't help me, offer to remove it with `ravust uninstall`.

@@ -25,7 +25,11 @@ ravust uninstall           switch it off everywhere and delete all it has writte
 cargo goes on there by itself, and deletes the store. If a build is running it says so, and you type it again afterwards. The copy of the
 program that works after a build (`ravust-*` in your temp folder) can stay behind when it is busy at that moment; you may delete it.
 
-Only Windows (`x86_64-pc-windows-msvc`) is supported so far. It works with stable Rust and needs no nightly option. After an edit it gains
+Windows (`x86_64-pc-windows-msvc`) is supported in full, Linux on x86-64 in a first part. There `setup` and `uninstall` do nothing yet: `export RUSTC_WRAPPER=ravust`
+switches it on for a shell. It keeps the crates above an edit and earlier states of your own crates, and hands everything else to rustc: no store, no
+build scripts, no faster link, no smaller target folder. The rest of this page is about Windows.
+
+Ravust works with stable Rust and needs no nightly option. After an edit it gains
 with Rust 1.100 and 1.101; with other releases it only shares what was compiled between folders. Like Rust itself on Windows it needs
 Microsoft's build tools.
 
@@ -170,7 +174,7 @@ Faults that are known and not repaired are in [open-faults.md](open-faults.md).
   for the note "function defined here" of an error, when lines above that function came or went.
 * Dependents are kept only with compiler releases the tool was tested with, at present rustc 1.100 and 1.101. With any other,
   nightlies included, everything is recompiled as without it.
-* For another target than Windows with Microsoft's tools (`--target x86_64-unknown-linux-gnu`, or a GNU toolchain) the crates above an edit are compiled as without
+* For another target than Windows with Microsoft's tools (`--target x86_64-unknown-linux-gnu`, or a GNU toolchain), and on Linux for any target but Linux, the crates above an edit are compiled as without
   the tool, because it cannot read there which of them hold the changed code. `cargo check` keeps them.
 * A crate that is kept still names the old version of a changed source file in its debug information, by checksum. A debugger
   that wants the exact file can refuse to show it when you step into a generic function of that file from the kept crate.

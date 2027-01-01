@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://crates.io/crates/ravust"><img src="https://img.shields.io/crates/v/ravust?color=e2552b" alt="Version on crates.io"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-4a1f16" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(early)-4a1f16" alt="Windows, and early support for Linux">
   <img src="https://img.shields.io/badge/rust-stable-4a1f16" alt="Stable Rust">
   <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-4a1f16" alt="MIT or Apache-2.0">
   <a href="https://rustyard.store/apps/ravust/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
@@ -22,12 +22,12 @@
   <a href="#start">Start</a>
 </p>
 
-**Ravust makes Rust builds on Windows faster.** It compiles only what changed and reuses the rest, and you keep typing `cargo build`.
+**Ravust makes Rust builds faster, on Windows and in a first part on Linux.** It compiles only what changed and reuses the rest, and you keep typing `cargo build`.
 
 I'm building a game engine in Rust, called Raven. It has 594 crates, and waiting for builds slowed my work down a lot. That's why I started Ravust.
 
 > [!NOTE]
-> This is the first version, and it only runs on Windows. If it's slow in your project or ever builds something wrong, please [tell me](https://github.com/tahakuzgun/ravust/issues). I fix wrong results before anything else.
+> Ravust is young. Everything on this page works on Windows. On Linux it only [keeps the crates above an edit](#linux) so far. All numbers and pictures here were made on Windows and say nothing about Linux. If it's slow in your project or ever builds something wrong, please [tell me](https://github.com/tahakuzgun/ravust/issues). I fix wrong results before anything else.
 
 <a id="problem"></a>
 
@@ -64,7 +64,7 @@ The large number says how many times faster a build was than with cargo alone, s
   </picture>
 </p>
 
-Times are on the clock, on an Intel i5-12400F with Rust 1.101. Every number is the middle of the runs I made: one to four with Ravust, one to two with cargo and with sccache. The work Ravust does after a build had finished before the next step.
+Times are on the clock, on Windows with an Intel i5-12400F and Rust 1.101. Every number is the middle of the runs I made: one to four with Ravust, one to two with cargo and with sccache. The work Ravust does after a build had finished before the next step.
 
 <details>
 <summary><b>The same table as text</b></summary>
@@ -110,7 +110,7 @@ Two rows depend on what happened before:
 
 ### Who it's for
 
-If you build with `cargo` on Windows, Ravust is meant for you. It helps most when a project is large, when you work on several branches at once, or when AI agents each build the project in a folder of their own.
+If you build with `cargo` on Windows, Ravust is meant for you. On Linux it's for people who like to try early software. It helps most when a project is large, when you work on several branches at once, or when AI agents each build the project in a folder of their own.
 
 ### Where it doesn't help
 
@@ -230,7 +230,7 @@ A tool that skips work could hand you an old or a wrong program, and you'd look 
 
 ### <img src="assets/icons/lens.svg" width="28" align="top" alt=""> What I tested
 
-This version went through these checks before the release:
+Version 0.1.0 went through these checks on Windows before its release. Since then GitHub runs my own tests and the made-up projects for every change, on Windows and Linux:
 
 | What | How much, and the result |
 |:--|:--|
@@ -263,7 +263,7 @@ I used [sccache](https://github.com/mozilla/sccache) in my own engine before I w
 
 Ravust has a different aim. It tries to make the whole build on your computer shorter: the crates above your edit, the linker, a new folder, the way back to a branch and the size of the build folder. Storing results is only one part of that.
 
-You can use both together. sccache also runs on Linux and macOS, shares one cache with your team, handles C, C++ and CUDA projects and spreads a build over several computers. Ravust does none of that, so if you need it, keep sccache.
+You can use both together. sccache also works in full on Linux and macOS, shares one cache with your team, handles C, C++ and CUDA projects and spreads a build over several computers. Ravust does none of that, so if you need it, keep sccache.
 
 If sccache is set up in cargo's configuration, `ravust setup` finds it and keeps it working behind Ravust. If you set it with the `RUSTC_WRAPPER` variable, setup tells you what to change.
 
@@ -287,13 +287,15 @@ What works already, what I'm working on, and what comes after it in the order I 
 - [x] **Smaller build folder.** Compressed while nobody is building
 - [x] **Back to a branch.** The earlier result is still there
 - [x] **First release.** For Windows, checked against cargo's own results
+- [x] **Crates above an edit stay on Linux, too.** The first part that works there
 - [ ] **No row slower than cargo** (this is where I am now)
   - [ ] Most work: very first build, first build of another branch
   - [ ] If Ravust can't win a row, it should take no longer than cargo
 - [ ] **Measure your own project**
   - [ ] One command that runs these tests on your code and your computer
   - [ ] Cargo, sccache and Ravust side by side
-- [ ] **Linux, then macOS**
+- [ ] **The rest on Linux, then macOS**
+  - [ ] The shared store and `ravust setup`
   - [ ] Link the dependencies once with the linkers used there
   - [ ] Keep build folders small on their file systems
   - [ ] The same comparison with cargo before a release
@@ -308,22 +310,37 @@ What works already, what I'm working on, and what comes after it in the order I 
 
 ## <img src="assets/icons/terminal.svg" width="34" align="top" alt=""> Getting started
 
-You need Windows and stable Rust with the MSVC toolchain. If you'd rather not compile it, take the program from the [latest release](https://github.com/tahakuzgun/ravust/releases/latest).
+On Windows you need stable Rust with the MSVC toolchain. If you'd rather not compile it, take the program from the [latest release](https://github.com/tahakuzgun/ravust/releases/latest).
 
 ```powershell
 cargo install ravust
 ravust setup
 ```
 
+<a id="linux"></a>
+
+### On Linux
+
+This is early. After an edit, Ravust keeps the crates above it that can't notice the change, and it brings back earlier results of your own crates when you return to a branch. It needs Rust 1.100 or 1.101. I test it on x86-64 with the same comparisons as on Windows.
+
+The shared store, build scripts, the faster link, the smaller build folder and `ravust setup` don't work there yet. So packages are compiled as with cargo alone, and a second folder isn't faster.
+
+```sh
+cargo install ravust
+export RUSTC_WRAPPER=ravust
+```
+
+Put the second line into your shell's profile to keep it on. Without it, cargo works as before.
+
 ### Or let your AI assistant do it
 
 Copy this into Claude Code, Cursor, Copilot or whatever you use, inside your Rust project. It installs Ravust, measures it on your own code and tells you whether it's worth keeping.
 
 ```text
-Install Ravust for me and tell me what it does for this project. It shortens Rust builds on Windows: https://github.com/tahakuzgun/ravust
+Install Ravust for me and tell me what it does for this project. It shortens Rust builds: https://github.com/tahakuzgun/ravust
 
-1. Read its README. Check that I have Windows and stable Rust with the MSVC toolchain. If not, stop and tell me.
-2. Run `cargo install ravust`, then `ravust setup`.
+1. Read its README. Check that I have stable Rust, and Windows with the MSVC toolchain or Linux on x86-64. If not, stop and tell me.
+2. Run `cargo install ravust`, then `ravust setup`. On Linux there is no setup yet: set RUSTC_WRAPPER=ravust instead, and expect a gain only after an edit in a workspace with several crates.
 3. Measure it here: build once, change one line, build again and note the time. Do it twice. Then do the same with the environment variable RAVUST_OFF=1, which leaves everything to cargo. Undo your edits.
 4. Show me the times side by side, also if Ravust was slower. `ravust why` says what was compiled and why.
 5. If it doesn't help me, offer to remove it with `ravust uninstall`.
@@ -352,7 +369,7 @@ No command asks a question. For scripts and coding agents, `status`, `why`, `lim
 ## <img src="assets/icons/question.svg" width="34" align="top" alt=""> Questions
 
 <details>
-<summary><b>How do I make Rust builds faster on Windows?</b></summary>
+<summary><b>How do I make Rust builds faster?</b></summary>
 
 <br>
 
@@ -380,7 +397,7 @@ Cargo gives every folder its own `target`, so each worktree compiles everything.
 
 <br>
 
-For one computer, yes. Both store compiled dependencies. Ravust also keeps crates above an edit, links the dependencies only once and makes the build folder smaller. sccache shares a cache with a team and runs on Linux and macOS, which Ravust doesn't do. They can also run together.
+For one computer, yes. Both store compiled dependencies. Ravust also keeps crates above an edit, links the dependencies only once and makes the build folder smaller. sccache shares a cache with a team and works in full on Linux and macOS, which Ravust doesn't yet. They can also run together.
 </details>
 
 <details>
@@ -420,7 +437,7 @@ If a crate from crates.io builds a C or C++ library through its build script, Ra
 
 <br>
 
-Windows comes first, then Linux, then macOS. There's no date for either. Until then, sccache works on both.
+On Linux the [first part works](#linux): crates above an edit are kept. The rest of Linux comes next, then macOS. There's no date for either. Until then, sccache works on both.
 </details>
 
 ## <img src="assets/icons/list.svg" width="34" align="top" alt=""> In short
@@ -428,13 +445,13 @@ Windows comes first, then Linux, then macOS. There's no date for either. Until t
 A plain summary. The same text and the whole table are in [llms.txt](llms.txt), which is easy to read for AI assistants.
 
 - **What it is:** Ravust is a free command-line tool that makes Rust builds faster by reusing compiled work. Cargo calls it in place of rustc.
-- **Who it's for:** Rust developers on Windows who make games, desktop apps, web servers, command-line tools or libraries. It helps most with large workspaces, several git worktrees or coding agents that each work in their own folder.
-- **What it gains:** Measured against cargo alone on five everyday projects (ripgrep, a small project with C libraries, a Tauri app, nushell and miniserve): 4 to 15× faster in a second copy, 1.5 to 6× faster back on a branch, up to 1.9× faster after a small edit and a 28 to 79% smaller build folder. In my own game engine with 594 crates a second copy was 35× faster.
-- **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. It has no Linux or macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
+- **Who it's for:** Rust developers on Windows, and early users on Linux, who make games, desktop apps, web servers, command-line tools or libraries. It helps most with large workspaces, several git worktrees or coding agents that each work in their own folder.
+- **What it gains:** Measured on Windows against cargo alone on five everyday projects (ripgrep, a small project with C libraries, a Tauri app, nushell and miniserve): 4 to 15× faster in a second copy, 1.5 to 6× faster back on a branch, up to 1.9× faster after a small edit and a 28 to 79% smaller build folder. In my own game engine with 594 crates a second copy was 35× faster.
+- **What it doesn't do:** It doesn't speed up the very first build or the first build of a new branch. On Linux it only keeps the crates above an edit so far. It has no macOS version, no shared team cache and no cache for C++ projects. These are on the roadmap, without dates.
 - **How it stays correct:** When it isn't sure, it compiles. Development builds are compared with cargo's own results.
 - **How it relates to sccache:** They work together. sccache stores compiled dependencies, also for teams. Ravust works on the whole build on one computer: the crates above an edit, the linker and the build folder.
-- **How to use it:** `cargo install ravust`, `ravust setup` once, then `cargo build` as before.
-- **Status:** First version, for Windows.
+- **How to use it:** `cargo install ravust`, `ravust setup` once (on Linux `export RUSTC_WRAPPER=ravust`), then `cargo build` as before.
+- **Status:** Young. Complete on Windows, early on Linux.
 
 If Ravust saves you some waiting, a star helps other people find it.
 
