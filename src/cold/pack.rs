@@ -32,8 +32,8 @@ const PATIENCE: Duration = Duration::from_secs(15 * 60);
 const LIMIT: Duration = Duration::from_secs(5 * 60);
 /// After tidying nobody does it again for this many times as long as it took. A computer with many target folders would be at it all day otherwise.
 const REST: u32 = 6;
-/// Tidying that took less is no burden.
-const SHORT: Duration = Duration::from_secs(10);
+/// Tidying that took less is no burden. It can keep something new itself, and that is packed in a second round right after it, or the last build of a day would leave it until the next one.
+const SHORT: Duration = Duration::from_secs(60);
 /// Where the last run stopped: the name of the step, or nothing when it came to the end.
 const PLACE: &str = "place";
 /// Its time says until when nobody tidies.
