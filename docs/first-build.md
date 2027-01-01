@@ -34,7 +34,7 @@ and a crate that can reach a macro this tool does not know.
 ## How the store stays small
 
 * The metadata of a library lies in the library too, so the entry keeps it once and notes where, with its hash.
-* When no call has come for three seconds, `ravust tidy-store` makes new files smaller, in one of two ways. If a build starts, it waits
+* When no call has come for three seconds, `ravust tidy-store` makes new files smaller, in one of two ways. One run works for about five minutes, and the next one goes on where it stopped (`tests/limit.rs`). If a build starts, it waits
   before its next file. On a machine that never rests it goes on after 15 minutes.
   * The libraries of packages are links in target folders. Windows compresses them (`compact /exe:xpress16k`): size, times, content and links
     stay, so the target folders become small with them. Readers and deletions are not stopped meanwhile.

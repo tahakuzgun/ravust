@@ -758,7 +758,7 @@ pub fn taken_or_made(rustc: &OsString, raw: &[OsString], set_up: &dyn Fn(&mut Co
             u.verify(&kept, make, elsewhere, home.everywhere);
             // Go on with the kept files: a macro that was linked again is another file for the crates above, and so is a library with the names of
             // this folder. Those would then be compiled as new ones and compared with nothing.
-            if (u.is_linked() || elsewhere) && u.restore(&kept, entry, from, names, false).is_err() { return Some((101, String::new(), None)); }
+            if (u.is_linked() || elsewhere) && let Err(e) = u.restore(&kept, entry, from, names, false) { eprintln!("{NAME}: {} could not be put into its folder: {e}. Please build again.", u.name); return Some((101, String::new(), None)); }
             if held { for l in said.lines().filter(|l| is_announced(l)) { eprintln!("{}", names.told(l.to_owned(), true)); } }
         } else { match u.finish(rustc, root, key, make, start, &said, names) { Ok(entry) => new = Some(store::entry(root, &entry)), Err(e) => log(&format!("{} {}: not kept, {e}", u.name, u.kind)) } }
     }

@@ -372,7 +372,7 @@ pub fn delete_all(root: &Path) -> io::Result<()> {
     let gone = |r: io::Result<()>| match r { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) };
     for d in ["index", "entry", "make", "never", "later", "share", "settings", "once", crate::ahead::EDITED, super::users::LIST, THAWED] { empty(&root.join(d), 2)?; }
     drop((_alone, working));
-    for f in ["busy", "computer", "new", "shrink", "tidied", "packed.json", LIMIT, SETUPS] { gone(fs::remove_file(root.join(f)))?; }
+    for f in ["busy", "computer", "new", "shrink", "tidied", "place", "rests", "packed.json", LIMIT, SETUPS] { gone(fs::remove_file(root.join(f)))?; }
     let _ = fs::remove_dir(root);
     if root.ends_with(Path::new(crate::name::NAME).join("store")) && let Some(d) = root.parent() { let _ = fs::remove_dir(d); }
     Ok(())
