@@ -1,4 +1,5 @@
-//! A link that fails says so in one line, and a linker that ends without a word is asked once more.
+//! A link that fails says so in one line, and a linker that ends without a word is asked once more. On Linux rustc calls the linker itself.
+#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 
 use std::fs;
